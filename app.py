@@ -360,52 +360,36 @@ def show_motion_memories(photos):
 # GEMINI CHATBOT
 # --------------------------------------------------
 
-def get_gemini_client():
-    try:
-        api_key = st.secrets.get("AQ.Ab8RN6Iifo0vCX3fkhy88OdMNJvVMDExevhG8Mz5hHjdiZ6DWA", "")
-    except Exception:
-        api_key = os.getenv("AQ.Ab8RN6Iifo0vCX3fkhy88OdMNJvVMDExevhG8Mz5hHjdiZ6DWA", "")
+def nabu_chatbot():
+
+    st.markdown("## 💌 Talk to Your Little AI Companion")
+    st.caption("A little corner of Nabuverse, always ready to listen.")
+
+    api_key = st.secrets.get("AQ.Ab8RN6Iifo0vCX3fkhy88OdMNJvVMDExevhG8Mz5hHjdiZ6DWA", "")
 
     if not api_key:
-        return None
-
-    return genai.Client(api_key=api_key)
-
-
-def show_chatbot():
-    st.markdown("## 💌 A Little Someone to Talk To")
-    st.caption(
-        "A friendly AI companion living inside Nabuverse."
-    )
-
-    client = get_gemini_client()
-
-    if client is None:
-        st.warning(
-            "The chatbot is not activated yet. "
-            "Add GEMINI_API_KEY in Streamlit Cloud → Manage app → Settings → Secrets."
-        )
+        st.warning("Add your Gemini API key in Streamlit Secrets to activate the chatbot.")
         return
 
-    if "chat_history" not in st.session_state:
-        st.session_state.chat_history = [
+    client = genai.Client(api_key=api_key)
+
+    if "nabu_messages" not in st.session_state:
+        st.session_state.nabu_messages = [
             {
                 "role": "assistant",
-                "content": (
-                    "Hellooo! 💗 Welcome to your little corner of Nabuverse. "
-                    "Tell me what's happening in your world."
-                )
+                "content": "Heyyy! Welcome to Nabuverse. What's on your mind today? 💗"
             }
         ]
 
-    for message in st.session_state.chat_history:
+    for message in st.session_state.nabu_messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-    prompt = st.chat_input("Write something here...")
+    prompt = st.chat_input("Tell me something... 💭")
 
     if prompt:
-        st.session_state.chat_history.append({
+
+        st.session_state.nabu_messages.append({
             "role": "user",
             "content": prompt
         })
@@ -414,61 +398,45 @@ def show_chatbot():
             st.markdown(prompt)
 
         with st.chat_message("assistant"):
-            with st.spinner("Thinking of something nice... 💭"):
+
+            with st.spinner("Thinking... 💗"):
+
                 try:
-                    recent_history = st.session_state.chat_history[-12:]
-
-                    conversation = "\n".join(
-                        f'{item["role"]}: {item["content"]}'
-                        for item in recent_history
+                    history = "\n".join(
+                        f'{m["role"]}: {m["content"]}'
+                        for m in st.session_state.nabu_messages[-12:]
                     )
-
-                    system_prompt = """
-                    You are the friendly AI companion inside Nabuverse,
-                    a birthday website created as a thoughtful surprise.
-
-                    Your personality:
-                    - Warm, witty, playful and kind.
-                    - Natural conversational English and Hinglish.
-                    - Gentle humour, never mean or insulting.
-                    - Emotionally supportive without being overdramatic.
-                    - Keep replies concise and human-sounding.
-                    - Never pretend to be Nabeela or a real human.
-                    - Never invent memories, facts, or private details.
-                    - Respect boundaries and personal choices.
-
-                    You are a companion, not a replacement for real friends.
-                    """
 
                     response = client.models.generate_content(
                         model="gemini-2.5-flash",
-                        contents=(
-                            system_prompt
-                            + "\n\nConversation so far:\n"
-                            + conversation
-                        )
+                        contents=f"""
+                        You are a warm, friendly AI companion inside a birthday
+                        website called Nabuverse.
+
+                        Your personality:
+                        - Sweet, funny, playful and emotionally supportive.
+                        - Speak naturally, like a close friend.
+                        - Use light Hinglish when appropriate.
+                        - Never pretend to be the real Nabeela.
+                        - Never claim to know private details that were not provided.
+                        - Keep replies conversational and not excessively long.
+
+                        Conversation:
+                        {history}
+                        """
                     )
 
-                    answer = (
-                        response.text.strip()
-                        if response.text
-                        else "I'm listening. Tell me a little more. 💗"
-                    )
+                    answer = response.text or "I'm here! Tell me more 💗"
 
-                except Exception as error:
-                    answer = (
-                        "Oops, I couldn't connect just now. "
-                        "Please try again in a moment."
-                    )
+                except Exception as e:
+                    answer = "Oops! I couldn't connect right now. Try again in a moment."
 
                 st.markdown(answer)
 
-        st.session_state.chat_history.append({
+        st.session_state.nabu_messages.append({
             "role": "assistant",
             "content": answer
         })
-
-
 # --------------------------------------------------
 # MAIN WEBSITE
 # --------------------------------------------------
