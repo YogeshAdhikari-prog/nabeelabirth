@@ -3,6 +3,7 @@ import os
 import glob
 import base64
 import hashlib
+import fitz
 from pathlib import Path
 from datetime import date
 
