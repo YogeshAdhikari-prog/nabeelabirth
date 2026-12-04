@@ -1,214 +1,531 @@
 
-import streamlit as st
-import os
-import random
-from datetime import date
-
-# ---------------- CONFIG ----------------
-st.set_page_config(
-    page_title="Nabuverse | Made with Love",
-    page_icon="💗",
-    layout="wide",
-    initial_sidebar_state="expanded"
-)
-
-# ---------------- THEME ----------------
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Poppins:wght@300;400;500;600&display=swap');
-
-.stApp {
-    background: linear-gradient(135deg,#fff8f5,#fce9e8,#fff4ee);
-    color: #542b3b;
-    font-family: 'Poppins', sans-serif;
-}
-h1,h2,h3 {
-    font-family: 'Playfair Display', serif !important;
-    color: #702d49 !important;
-}
-.hero {
-    text-align:center;
-    padding:55px 20px;
-    background:linear-gradient(120deg,#f5d6dc,#fff0e9);
-    border-radius:25px;
-    border:1px solid #edc4ce;
-    margin-bottom:25px;
-}
-.hero h1 {font-size:55px;}
-.hero p {font-size:17px;color:#875568;}
-.card {
-    background:rgba(255,255,255,.8);
-    padding:24px;
-    border-radius:20px;
-    border:1px solid #efd4db;
-    margin-bottom:15px;
-}
-.stButton>button {
-    background:#9c4567;
-    color:white;
-    border-radius:12px;
-    border:none;
-    padding:10px 22px;
-}
-.stButton>button:hover {
-    background:#71314d;
-    color:white;
-}
-footer {visibility:hidden;}
-</style>
-""", unsafe_allow_html=True)
 import os
 import glob
+import base64
+import hashlib
+from pathlib import Path
+from datetime import date
+
 import streamlit as st
+import streamlit.components.v1 as components
+import fitz  # PyMuPDF
+from PIL import Image, UnidentifiedImageError
+from google import genai
 
-PHOTO_DIR = "assets/photos"
 
-photos = glob.glob(os.path.join(PHOTO_DIR, "*"))
+# --------------------------------------------------
+# PAGE CONFIG
+# --------------------------------------------------
 
-if photos:
-    cols = st.columns(3)
-
-    for i, photo in enumerate(photos):
-        with cols[i % 3]:
-            st.image(photo, use_container_width=True)
-else:
-    st.warning("No photos found. Please check assets/photos folder.")
-# ---------------- SIDEBAR ----------------
-st.sidebar.markdown("# 💗 NABUVERSE")
-st.sidebar.caption("A little universe made for Nabu")
-
-page = st.sidebar.radio(
-    "EXPLORE",
-    [
-        "🏠 Home",
-        "📸 Her Memories",
-        "😂 Humour Studio",
-        "💌 Letters",
-        "🎂 Birthday Surprise"
-    ]
+st.set_page_config(
+    page_title="Nabuverse | A Little World of You",
+    page_icon="💗",
+    layout="wide",
+    initial_sidebar_state="collapsed"
 )
 
-# ---------------- HOME ----------------
-if page == "🏠 Home":
-    st.markdown("""
-    <div class="hero">
-        <h1>Welcome to Nabuverse ✨</h1>
-        <p>A universe where every little memory matters.</p>
-        <h3>Made especially for Nabeela 💗</h3>
-    </div>
-    """, unsafe_allow_html=True)
+ROOT = Path(__file__).parent
+PHOTO_DIR = ROOT / "assets" / "photos"
+PDF_DIR = ROOT / "assets" / "pdfs"
+CACHE_DIR = ROOT / ".nabu_photo_cache"
 
-    c1,c2,c3 = st.columns(3)
-    c1.metric("Universe", "1")
-    c2.metric("Memories", "∞")
-    c3.metric("Special Person", "Nabu")
+for folder in (PHOTO_DIR, PDF_DIR, CACHE_DIR):
+    folder.mkdir(parents=True, exist_ok=True)
 
-    st.markdown("""
-    <div class="card">
-    <h2>Dear Nabu,</h2>
-    Some people make ordinary moments feel extraordinary.
-    This little universe is a collection of memories, laughter,
-    silly moments and things that make you, YOU.
-    <br><br>Welcome to your own little corner of the universe. 🌷
-    </div>
-    """, unsafe_allow_html=True)
 
-# ---------------- MEMORIES ----------------
-elif page == "📸 Her Memories":
-    st.title("📸 Her Little Moments")
-    st.write("A collection of moments worth remembering.")
+# --------------------------------------------------
+# DESIGN
+# --------------------------------------------------
 
-    uploaded = st.file_uploader(
-        "Upload your photo collection",
-        type=["jpg","jpeg","png"],
-        accept_multiple_files=True
-    )
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap');
 
-    if uploaded:
-        cols = st.columns(3)
-        for i,photo in enumerate(uploaded):
-            with cols[i%3]:
-                st.image(photo, use_container_width=True)
-                st.caption(photo.name)
-    else:
-        st.info("Upload photos to create Nabu's memory gallery.")
+html, body, [class*="css"] {
+    font-family: 'DM Sans', sans-serif;
+}
 
-# ---------------- HUMOUR ----------------
-elif page == "😂 Humour Studio":
-    st.title("😂 Nabu's Humour Studio")
-    st.write("Let's find something that matches her vibe.")
+.stApp {
+    background:
+        radial-gradient(circle at 10% 5%, #ffe4ed 0, transparent 30%),
+        radial-gradient(circle at 90% 20%, #fce8f1 0, transparent 28%),
+        #fffaf9;
+    color: #392b32;
+}
 
-    categories = [
-        "relatable","sarcastic","cute","romantic",
-        "meme","dark","roasting","college"
-    ]
+.block-container {
+    max-width: 1150px;
+    padding-top: 2rem;
+    padding-bottom: 4rem;
+}
 
-    category = st.selectbox("Choose humour category",categories)
+h1, h2, h3 {
+    font-family: 'Playfair Display', serif !important;
+    color: #593748 !important;
+}
 
-    humour = {
-        "relatable": ["Life is loading... please don't refresh.","Adulting is just guessing with confidence."],
-        "sarcastic": ["I'm not lazy, I'm on energy-saving mode.","My patience has left the chat."],
-        "cute": ["You're somebody's favourite notification."],
-        "romantic": ["Some people feel like home, even from far away."],
-        "meme": ["My brain has 47 tabs open."],
-        "dark": ["My sleep schedule is a fictional character."],
-        "roasting": ["You're not late, you're just in a different timezone."],
-        "college": ["Attendance is temporary, backlogs are forever."]
+.hero {
+    text-align: center;
+    padding: 65px 20px 55px;
+    border-radius: 28px;
+    background: linear-gradient(135deg, #f8dce7, #fff0f2, #f9e8df);
+    box-shadow: 0 12px 35px rgba(117, 69, 89, .09);
+    margin-bottom: 25px;
+}
+
+.hero h1 {
+    font-size: clamp(42px, 7vw, 76px);
+    margin: 0;
+    letter-spacing: -2px;
+}
+
+.hero p {
+    color: #805c6c;
+    font-size: 17px;
+    margin-top: 12px;
+}
+
+.eyebrow {
+    color: #a05c7b;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.soft-card {
+    background: rgba(255,255,255,.78);
+    border: 1px solid #f2dce5;
+    border-radius: 22px;
+    padding: 23px;
+    box-shadow: 0 8px 24px rgba(90,50,70,.05);
+}
+
+div[data-testid="stChatMessage"] {
+    background: rgba(255,255,255,.82);
+    border: 1px solid #f2dce5;
+    border-radius: 18px;
+    padding: 12px;
+}
+
+.stChatInput textarea {
+    background: white !important;
+}
+
+button[kind="primary"] {
+    background: #a75f7e !important;
+    border: none !important;
+}
+
+footer {
+    visibility: hidden;
+}
+
+#MainMenu {
+    visibility: hidden;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+# --------------------------------------------------
+# PDF PHOTO EXTRACTION
+# --------------------------------------------------
+
+def extract_pdf_pages():
+    """
+    Converts each PDF page into a high-quality image.
+    Useful when photos are scanned, arranged in collages,
+    or embedded inside PDF pages.
+    """
+
+    extracted = []
+
+    pdf_files = sorted(PDF_DIR.glob("*.pdf"))
+
+    for pdf_path in pdf_files:
+        try:
+            pdf_hash = hashlib.md5(
+                pdf_path.read_bytes()
+            ).hexdigest()[:12]
+
+            with fitz.open(pdf_path) as document:
+                for page_number, page in enumerate(document):
+                    output = CACHE_DIR / (
+                        f"{pdf_hash}_page_{page_number + 1}.png"
+                    )
+
+                    if not output.exists():
+                        pix = page.get_pixmap(
+                            matrix=fitz.Matrix(1.8, 1.8),
+                            alpha=False
+                        )
+                        pix.save(output)
+
+                    extracted.append(str(output))
+
+        except Exception as error:
+            st.warning(
+                f"Could not process {pdf_path.name}: {error}"
+            )
+
+    return extracted
+
+
+# --------------------------------------------------
+# FIND VALID PHOTOS
+# --------------------------------------------------
+
+def get_all_photos():
+    valid_photos = []
+
+    image_extensions = {
+        ".jpg", ".jpeg", ".png", ".webp"
     }
 
-    if st.button("Generate Something 😂"):
-        # TODO: Connect trained humour model here
-        st.markdown(
-            f'<div class="card"><h2>{random.choice(humour[category])}</h2><p>Made for Nabu 💗</p></div>',
-            unsafe_allow_html=True
+    for file in sorted(PHOTO_DIR.iterdir()):
+        if file.suffix.lower() not in image_extensions:
+            continue
+
+        try:
+            with Image.open(file) as image_file:
+                image_file.verify()
+
+            valid_photos.append(str(file))
+
+        except (UnidentifiedImageError, OSError):
+            continue
+
+    valid_photos.extend(extract_pdf_pages())
+
+    return valid_photos
+
+
+# --------------------------------------------------
+# CINEMATIC MEMORY GALLERY
+# --------------------------------------------------
+
+def show_motion_memories(photos):
+    st.markdown("## Little Moments, Forever")
+    st.caption(
+        "Some memories never get old. They just become more precious. 💗"
+    )
+
+    if not photos:
+        st.info(
+            "Your memory gallery is waiting for photos. "
+            "Upload JPG/PNG images to assets/photos or PDFs to assets/pdfs."
         )
+        return
 
-# ---------------- LETTERS ----------------
-elif page == "💌 Letters":
-    st.title("💌 Little Letters")
+    cards = ""
 
-    notes = [
-        "You make little things feel special.",
-        "I hope you never stop being your wonderfully unique self.",
-        "May life give you countless reasons to smile.",
-        "You deserve happiness in all its beautiful forms."
-    ]
+    for index, photo_path in enumerate(photos):
+        try:
+            with Image.open(photo_path) as image_file:
+                image_file.thumbnail((900, 900))
+                from io import BytesIO
 
-    if st.button("Open a Little Letter 💌"):
-        st.markdown(
-            f'<div class="card"><h2>{random.choice(notes)}</h2></div>',
-            unsafe_allow_html=True
+                buffer = BytesIO()
+                image_file.save(buffer, format="JPEG", quality=85)
+                encoded = base64.b64encode(
+                    buffer.getvalue()
+                ).decode("utf-8")
+
+            cards += f"""
+                <div class="memory memory-{index % 5}">
+                    <img src="data:image/jpeg;base64,{encoded}">
+                    <div class="memory-overlay">
+                        <span>♡</span>
+                    </div>
+                </div>
+            """
+
+        except Exception:
+            continue
+
+    gallery_html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+    <style>
+        * {{ box-sizing: border-box; }}
+
+        body {{
+            margin: 0;
+            padding: 12px 4px 25px;
+            background: transparent;
+            font-family: sans-serif;
+        }}
+
+        .gallery {{
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 17px;
+        }}
+
+        .memory {{
+            position: relative;
+            height: 285px;
+            overflow: hidden;
+            border-radius: 19px;
+            background: #f5dce5;
+            box-shadow: 0 8px 24px rgba(80,40,60,.13);
+            animation: float 5s ease-in-out infinite;
+        }}
+
+        .memory:nth-child(even) {{
+            animation-delay: -2.5s;
+        }}
+
+        .memory img {{
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            animation: breathe 12s ease-in-out infinite alternate;
+            transition: transform .8s ease, filter .8s ease;
+        }}
+
+        .memory:hover img {{
+            transform: scale(1.13);
+            filter: brightness(.82);
+        }}
+
+        .memory-overlay {{
+            position: absolute;
+            inset: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 42px;
+            opacity: 0;
+            transition: opacity .5s ease;
+            pointer-events: none;
+        }}
+
+        .memory:hover .memory-overlay {{
+            opacity: 1;
+        }}
+
+        @keyframes float {{
+            0%, 100% {{ transform: translateY(0); }}
+            50% {{ transform: translateY(-7px); }}
+        }}
+
+        @keyframes breathe {{
+            from {{ transform: scale(1); }}
+            to {{ transform: scale(1.08); }}
+        }}
+
+        @media(max-width: 650px) {{
+            .gallery {{
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+            }}
+            .memory {{
+                height: 220px;
+            }}
+        }}
+    </style>
+    </head>
+    <body>
+        <div class="gallery">{cards}</div>
+    </body>
+    </html>
+    """
+
+    components.html(
+        gallery_html,
+        height=max(320, ((len(photos) + 2) // 3) * 305 + 35),
+        scrolling=True
+    )
+
+
+# --------------------------------------------------
+# GEMINI CHATBOT
+# --------------------------------------------------
+
+def get_gemini_client():
+    try:
+        api_key = st.secrets.get("GEMINI_API_KEY", "")
+    except Exception:
+        api_key = os.getenv("GEMINI_API_KEY", "")
+
+    if not api_key:
+        return None
+
+    return genai.Client(api_key=api_key)
+
+
+def show_chatbot():
+    st.markdown("## 💌 A Little Someone to Talk To")
+    st.caption(
+        "A friendly AI companion living inside Nabuverse."
+    )
+
+    client = get_gemini_client()
+
+    if client is None:
+        st.warning(
+            "The chatbot is not activated yet. "
+            "Add GEMINI_API_KEY in Streamlit Cloud → Manage app → Settings → Secrets."
         )
+        return
 
-# ---------------- BIRTHDAY ----------------
-elif page == "🎂 Birthday Surprise":
-    st.title("🎂 A Special Day for Nabu")
+    if "chat_history" not in st.session_state:
+        st.session_state.chat_history = [
+            {
+                "role": "assistant",
+                "content": (
+                    "Hellooo! 💗 Welcome to your little corner of Nabuverse. "
+                    "Tell me what's happening in your world."
+                )
+            }
+        ]
 
-    birthday = date(2026,12,23)
-    today = date.today()
-    remaining = (birthday-today).days
+    for message in st.session_state.chat_history:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
 
-    if remaining > 0:
-        st.markdown(
-            f'<div class="hero"><h1>{remaining}</h1><h2>Days Until Nabu Day 💗</h2></div>',
-            unsafe_allow_html=True
-        )
-    elif remaining == 0:
-        st.balloons()
-        st.markdown(
-            '<div class="hero"><h1>HAPPY BIRTHDAY NABU! 🎂</h1><h2>This universe is yours 💗</h2></div>',
-            unsafe_allow_html=True
-        )
-    else:
-        st.success("Nabu Day has arrived in our memories! 💗")
+    prompt = st.chat_input("Write something here...")
 
+    if prompt:
+        st.session_state.chat_history.append({
+            "role": "user",
+            "content": prompt
+        })
+
+        with st.chat_message("user"):
+            st.markdown(prompt)
+
+        with st.chat_message("assistant"):
+            with st.spinner("Thinking of something nice... 💭"):
+                try:
+                    recent_history = st.session_state.chat_history[-12:]
+
+                    conversation = "\n".join(
+                        f'{item["role"]}: {item["content"]}'
+                        for item in recent_history
+                    )
+
+                    system_prompt = """
+                    You are the friendly AI companion inside Nabuverse,
+                    a birthday website created as a thoughtful surprise.
+
+                    Your personality:
+                    - Warm, witty, playful and kind.
+                    - Natural conversational English and Hinglish.
+                    - Gentle humour, never mean or insulting.
+                    - Emotionally supportive without being overdramatic.
+                    - Keep replies concise and human-sounding.
+                    - Never pretend to be Nabeela or a real human.
+                    - Never invent memories, facts, or private details.
+                    - Respect boundaries and personal choices.
+
+                    You are a companion, not a replacement for real friends.
+                    """
+
+                    response = client.models.generate_content(
+                        model="gemini-2.5-flash",
+                        contents=(
+                            system_prompt
+                            + "\n\nConversation so far:\n"
+                            + conversation
+                        )
+                    )
+
+                    answer = (
+                        response.text.strip()
+                        if response.text
+                        else "I'm listening. Tell me a little more. 💗"
+                    )
+
+                except Exception as error:
+                    answer = (
+                        "Oops, I couldn't connect just now. "
+                        "Please try again in a moment."
+                    )
+
+                st.markdown(answer)
+
+        st.session_state.chat_history.append({
+            "role": "assistant",
+            "content": answer
+        })
+
+
+# --------------------------------------------------
+# MAIN WEBSITE
+# --------------------------------------------------
+
+st.markdown("""
+<div class="hero">
+    <div class="eyebrow">A little universe made with love</div>
+    <h1>Welcome to Nabuverse ♡</h1>
+    <p>A place for memories, smiles, little surprises and you.</p>
+</div>
+""", unsafe_allow_html=True)
+
+birthday = date(2026, 12, 23)
+today = date.today()
+days_left = (birthday - today).days
+
+if days_left > 0:
+    st.markdown(
+        f"<p style='text-align:center;color:#98627a;'>"
+        f"Counting down to your special day · "
+        f"<b>{days_left} days to go</b> 🎂</p>",
+        unsafe_allow_html=True
+    )
+elif days_left == 0:
+    st.markdown(
+        "<h2 style='text-align:center;'>HAPPY BIRTHDAY! 🎂💗</h2>",
+        unsafe_allow_html=True
+    )
+
+home, memories, chat = st.tabs([
+    "🏡 Home",
+    "📸 Memories",
+    "💬 Chat with me"
+])
+
+with home:
+    st.markdown("## Made of little things")
     st.markdown("""
-    <div class="card">
-    <h2>23 December ✨</h2>
-    Today isn't just another date.
-    It's the birthday of someone who deserves a beautiful day.
+    <div class="soft-card">
+        <h3>For the moments worth keeping ♡</h3>
+        <p>
+        Every photograph has a story. Every smile has a memory.
+        This little universe is a collection of moments,
+        laughter and things that make life special.
+        </p>
+        <p><b>Take your time. Explore. This place is yours.</b></p>
     </div>
     """, unsafe_allow_html=True)
 
-st.sidebar.divider()
-st.sidebar.caption("Made with ♡ for Nabeela")
+    st.write("")
+    st.markdown("### A little birthday reminder")
+    st.markdown(
+        "<div class='soft-card'>"
+        "You don't need a special occasion to be celebrated. "
+        "You deserve little reasons to smile every day. 💗"
+        "</div>",
+        unsafe_allow_html=True
+    )
+
+with memories:
+    photos = get_all_photos()
+    show_motion_memories(photos)
+
+with chat:
+    show_chatbot()
+
+st.markdown("---")
+st.markdown(
+    "<p style='text-align:center;color:#a17b8d;'>"
+    "Made with a little code and a lot of heart ♡"
+    "</p>",
+    unsafe_allow_html=True
+)
