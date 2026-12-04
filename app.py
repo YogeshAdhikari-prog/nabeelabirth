@@ -362,9 +362,9 @@ def show_motion_memories(photos):
 
 def get_gemini_client():
     try:
-        api_key = st.secrets.get("GEMINI_API_KEY", "")
+        api_key = st.secrets.get("AQ.Ab8RN6Iifo0vCX3fkhy88OdMNJvVMDExevhG8Mz5hHjdiZ6DWA", "")
     except Exception:
-        api_key = os.getenv("GEMINI_API_KEY", "")
+        api_key = os.getenv("AQ.Ab8RN6Iifo0vCX3fkhy88OdMNJvVMDExevhG8Mz5hHjdiZ6DWA", "")
 
     if not api_key:
         return None
