@@ -364,7 +364,7 @@ def show_motion_memories(photos):
 
 def get_gemini_client():
     try:
-        api_key = st.secrets.get("AQ.Ab8RN6J-tvswQMvcXMFFTkb-UKl6vuZo5iXYfKWyx_fnyhN_RQ", "")
+        api_key = st.secrets.get("AQ.Ab8RN6KV4EzUrqm6ybrw1BfZkTnj1Pebo7ewcORXzqjo0YrSqQ", "")
         print("Gemini key found:", bool(api_key))
 
         if not api_key:
