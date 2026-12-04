@@ -79,11 +79,27 @@ for folder in (PHOTO_DIR, PDF_DIR, CACHE_DIR):
 # ==================================================
 # DESIGN SYSTEM
 #   blush   #fdf1ee   page
-#   rose    #b4526f   accents, buttons
+#   rose    #d1334a   accents, buttons
 #   plum    #4a2236   headings
 #   mauve   #8a6377   body text
 #   gold    #c9a15a   little sparkles
 # ==================================================
+
+def make_flowers(count, once=False):
+    """Flowers that drift down the screen. once=True plays a single shower."""
+    rng = random.Random()
+    petals = []
+    for _ in range(count):
+        flower = rng.choice(["🌸", "🌹", "🌷", "🌺", "🌼", "💮", "🌹"])
+        petals.append(
+            f'<span class="flower{" once" if once else ""}" '
+            f'style="left:{rng.randint(0, 96)}%;font-size:{rng.randint(22, 42)}px;'
+            f"animation-duration:{rng.uniform(7, 12):.1f}s;"
+            f"animation-delay:{rng.uniform(0, 7):.1f}s;"
+            f'--dx:{rng.randint(-90, 90)}px">{flower}</span>'
+        )
+    return '<div aria-hidden="true">' + "".join(petals) + "</div>"
+
 
 random.seed(7)
 HEARTS = "".join(
@@ -91,7 +107,7 @@ HEARTS = "".join(
     f"font-size:{random.randint(14, 30)}px;"
     f"animation-duration:{random.randint(14, 26)}s;"
     f'animation-delay:-{random.randint(0, 24)}s">'
-    f'{random.choice(["♡", "♡", "♥", "✦"])}</span>'
+    f'{random.choice(["♥", "♥", "♥", "♡"])}</span>'
     for _ in range(14)
 )
 
@@ -121,7 +137,7 @@ h1, h2, h3 { font-family: 'Playfair Display', serif !important; color: #4a2236 !
 /* floating hearts (behind everything, never clickable) */
 .fh {
     position: fixed; bottom: -40px; z-index: 0; pointer-events: none;
-    color: rgba(180, 82, 111, .22);
+    color: rgba(220, 30, 55, .32);
     animation: rise linear infinite;
 }
 @keyframes rise {
@@ -131,18 +147,34 @@ h1, h2, h3 { font-family: 'Playfair Display', serif !important; color: #4a2236 !
     100% { transform: translateY(-112vh) rotate(40deg); opacity: 0; }
 }
 
+/* falling flowers */
+.flower {
+    position: fixed; top: 0; z-index: 6; pointer-events: none; opacity: 0;
+    animation-name: fall; animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    filter: drop-shadow(0 4px 6px rgba(120, 20, 40, .25));
+}
+.flower.once { animation-iteration-count: 1; animation-fill-mode: both; }
+@keyframes fall {
+    0%   { transform: translate3d(0, -12vh, 0) rotate(0deg); opacity: 0; }
+    8%   { opacity: 1; }
+    50%  { transform: translate3d(var(--dx), 52vh, 0) rotate(200deg); }
+    92%  { opacity: 1; }
+    100% { transform: translate3d(calc(var(--dx) * -.6), 112vh, 0) rotate(380deg); opacity: 0; }
+}
+
 /* hero */
 .hero {
     position: relative; z-index: 1; text-align: center;
     padding: 70px 24px 58px; margin-bottom: 22px; border-radius: 32px;
     background: linear-gradient(135deg, rgba(255,255,255,.75), rgba(255,236,242,.85));
     border: 1px solid #f3d3df;
-    box-shadow: 0 18px 50px rgba(180, 82, 111, .12);
+    box-shadow: 0 18px 50px rgba(209, 51, 74, .12);
 }
 .hero h1 {
     font-size: clamp(40px, 7vw, 74px); line-height: 1.05; margin: 0;
     letter-spacing: -1.5px;
-    background: linear-gradient(100deg, #4a2236 10%, #b4526f 50%, #c9a15a 90%);
+    background: linear-gradient(100deg, #4a2236 10%, #d1334a 50%, #c9a15a 90%);
     background-size: 200% auto;
     -webkit-background-clip: text; background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -158,15 +190,22 @@ h1, h2, h3 { font-family: 'Playfair Display', serif !important; color: #4a2236 !
     border-radius: 34px;
     background: linear-gradient(160deg, rgba(255,255,255,.9), rgba(255,233,240,.92));
     border: 1px solid #f1cddb;
-    box-shadow: 0 24px 70px rgba(180, 82, 111, .18);
+    box-shadow: 0 24px 70px rgba(209, 51, 74, .18);
 }
 .gate .seal {
-    width: 92px; height: 92px; margin: 0 auto 22px; border-radius: 50%;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 40px; color: #fff;
-    background: radial-gradient(circle at 35% 30%, #d9718f, #a63f5f 70%);
-    box-shadow: 0 10px 26px rgba(166, 63, 95, .45), inset 0 -4px 8px rgba(0,0,0,.18);
-    animation: beat 2.2s ease-in-out infinite;
+    font-size: 108px; line-height: 1; margin: 0 auto 14px; width: fit-content;
+    background: linear-gradient(145deg, #ff6b7d 0%, #e0102d 50%, #99001a 100%);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 12px 18px rgba(200, 16, 46, .45));
+    animation: heartbeat 1.7s ease-in-out infinite;
+}
+@keyframes heartbeat {
+    0%, 100% { transform: scale(1); }
+    14% { transform: scale(1.16); }
+    28% { transform: scale(1); }
+    42% { transform: scale(1.11); }
+    70% { transform: scale(1); }
 }
 @keyframes beat { 0%,100% { transform: scale(1); } 50% { transform: scale(1.09); } }
 .gate h1 { font-size: clamp(28px, 5vw, 40px); margin: 0 0 18px; line-height: 1.2; }
@@ -191,18 +230,18 @@ h1, h2, h3 { font-family: 'Playfair Display', serif !important; color: #4a2236 !
 /* buttons */
 .stButton > button {
     border-radius: 999px; border: 1px solid #ecc3d3; background: #fff;
-    color: #8f3c5a; font-weight: 600; padding: .55rem 1.4rem;
+    color: #a8263f; font-weight: 600; padding: .55rem 1.4rem;
     transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
 }
 .stButton > button:hover {
-    transform: translateY(-2px); border-color: #b4526f; color: #b4526f;
-    box-shadow: 0 8px 20px rgba(180, 82, 111, .2);
+    transform: translateY(-2px); border-color: #d1334a; color: #d1334a;
+    box-shadow: 0 8px 20px rgba(209, 51, 74, .2);
 }
-.stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #c5607f, #a63f5f); color: #fff; border: none;
-    box-shadow: 0 10px 26px rgba(166, 63, 95, .35);
+.stButton > button[kind="primary"], button[data-testid="stBaseButton-primary"] {
+    background: linear-gradient(135deg, #e04a62, #b3203a); color: #fff; border: none;
+    box-shadow: 0 10px 26px rgba(179, 32, 58, .35);
 }
-.stButton > button[kind="primary"]:hover { color: #fff; }
+.stButton > button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover { color: #fff; }
 
 /* tabs */
 .stTabs [data-baseweb="tab-list"] { gap: 8px; justify-content: center; border-bottom: none; }
@@ -210,7 +249,7 @@ h1, h2, h3 { font-family: 'Playfair Display', serif !important; color: #4a2236 !
     background: rgba(255,255,255,.7); border: 1px solid #f0d3df;
     border-radius: 999px; padding: 8px 22px; color: #8a6377;
 }
-.stTabs [aria-selected="true"] { background: #b4526f !important; color: #fff !important; border-color: #b4526f; }
+.stTabs [aria-selected="true"] { background: #d1334a !important; color: #fff !important; border-color: #d1334a; }
 .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
 
 /* chat */
@@ -227,6 +266,7 @@ div[data-testid="stChatMessage"] {
 
 @media (prefers-reduced-motion: reduce) {
     .fh, .hero h1, .gate .seal, .chat-head .bear { animation: none; }
+    .flower { display: none; }
     .gate .l { opacity: 1; animation: none; }
 }
 </style>
@@ -318,7 +358,7 @@ body{margin:0;padding:18px 8px 30px;background:transparent;font-family:sans-seri
   transition:transform .35s ease, box-shadow .35s ease;animation:pop .7s both}
 .pol:hover{transform:rotate(0) scale(1.04);box-shadow:0 18px 40px rgba(80,40,60,.28);z-index:2}
 .pol img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:3px}
-.pol figcaption{font-family:'Dancing Script',cursive;font-size:21px;color:#8f3c5a;
+.pol figcaption{font-family:'Dancing Script',cursive;font-size:21px;color:#a8263f;
   text-align:center;padding:8px 4px 2px;min-height:34px}
 @keyframes pop{from{opacity:0;transform:translateY(22px) rotate(var(--r))}
   to{opacity:1;transform:translateY(0) rotate(var(--r))}}
@@ -375,9 +415,9 @@ body{margin:0;background:transparent;font-family:'DM Sans',sans-serif;text-align
 .row{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;padding:6px 0}
 .box{min-width:92px;padding:16px 10px 12px;border-radius:22px;background:rgba(255,255,255,.85);
   border:1px solid #f3d6e1;box-shadow:0 10px 26px rgba(120,60,85,.09)}
-.num{font-family:'Playfair Display',serif;font-size:42px;color:#b4526f;line-height:1}
+.num{font-family:'Playfair Display',serif;font-size:42px;color:#d1334a;line-height:1}
 .lab{font-size:13px;color:#8a6377;margin-top:8px}
-.msg{font-family:'Playfair Display',serif;font-size:34px;color:#b4526f;padding:18px 0}
+.msg{font-family:'Playfair Display',serif;font-size:34px;color:#d1334a;padding:18px 0}
 .cap{color:#8a6377;font-size:15px;margin-bottom:10px}
 </style></head><body>
 <div class="cap" id="cap">Until your birthday</div>
@@ -430,7 +470,7 @@ body{margin:0;padding:8px 4px 16px;background:transparent;font-family:'DM Sans',
 .flip.on .in,.flip:focus-visible .in{transform:rotateY(180deg)}
 .f{position:absolute;inset:0;border-radius:22px;backface-visibility:hidden;display:flex;
   flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px}
-.front{background:linear-gradient(145deg,#c5607f,#a63f5f);color:#fff;box-shadow:0 12px 28px rgba(166,63,95,.32)}
+.front{background:linear-gradient(145deg,#e04a62,#b3203a);color:#fff;box-shadow:0 12px 28px rgba(166,63,95,.32)}
 .front span{font-family:'Playfair Display',serif;font-size:21px}
 .front small{margin-top:10px;opacity:.75;font-size:12px}
 .back{background:#fff;color:#6b4b5c;border:1px solid #f0cfdc;transform:rotateY(180deg);
@@ -582,10 +622,11 @@ def show_chatbot():
 # ==================================================
 
 if not st.session_state.get("nabu_entered"):
+    st.markdown(make_flowers(30), unsafe_allow_html=True)
     st.markdown(
         f"""
 <div class="gate">
-    <div class="seal">♡</div>
+    <div class="seal">♥</div>
     <h1>A little universe, made just for you, {html.escape(HER_NAME)}</h1>
     <p>
         <span class="l">Some people enter our lives quietly,</span>
@@ -619,6 +660,10 @@ st.markdown(
 """,
     unsafe_allow_html=True,
 )
+
+if not st.session_state.get("nabu_shower_done"):
+    st.session_state["nabu_shower_done"] = True
+    st.markdown(make_flowers(34, once=True), unsafe_allow_html=True)
 
 # Balloons the first time she opens the site on her birthday
 if date.today() == BIRTHDAY and not st.session_state.get("nabu_celebrated"):
