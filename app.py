@@ -556,12 +556,14 @@ def show_chatbot():
                         else "I'm listening! Tell me more. 💗"
                     )
 
-                except Exception as error:
-                    answer = (
-                        "Oops! Something went wrong while connecting. "
-                        "Please try again in a moment. 💗"
-                    )
-                    print("Gemini error:", error)
+except Exception as error:
+    st.error(
+        f"Gemini Error: {type(error).__name__}: {error}"
+    )
+
+    answer = "I'm having a little technical problem. Please try again! 💗"
+
+    print("GEMINI ERROR:", repr(error))
 
                 st.markdown(answer)
 
