@@ -13,6 +13,60 @@ import fitz  # PyMuPDF
 from PIL import Image, UnidentifiedImageError
 from google import genai
 
+import streamlit as st
+import streamlit.components.v1 as components
+
+def nabuverse_welcome():
+    st.markdown("""
+    <style>
+    .welcome {
+        text-align: center;
+        padding: 65px 15px 35px;
+        background: linear-gradient(135deg,#fff0f5,#fce4ec,#fff7f0);
+        border-radius: 25px;
+        color: #743c55;
+    }
+    .welcome h1 {
+        font-family: Georgia, serif;
+        font-size: 38px;
+        color: #b34e78;
+    }
+    .welcome p {
+        font-family: Georgia, serif;
+        font-size: 17px;
+        line-height: 1.9;
+    }
+    .welcome .heart {
+        font-size: 35px;
+        animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+        50% { transform: scale(1.2); }
+    }
+    </style>
+
+    <div class="welcome">
+        <div class="heart">♡</div>
+        <h1>A little universe, made just for you</h1>
+        <p>
+        Some people enter our lives quietly…<br>
+        And somehow make everything a little more beautiful.<br><br>
+        Some memories deserve more than photographs.<br>
+        Some moments deserve to be remembered forever.<br><br>
+        And some people…<br>
+        make us understand why they call this love.
+        </p>
+        <h3>Welcome to your little universe, Nabu. ❤️</h3>
+        <p>This one's for you. 🌷</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.write("")
+    if st.button("Enter Nabuverse ❤️", use_container_width=True):
+        st.session_state["nabu_entered"] = True
+        st.rerun()
+
+
 
 # --------------------------------------------------
 # PAGE CONFIG
