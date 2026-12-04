@@ -361,14 +361,17 @@ def show_motion_memories(photos):
 # 💗 NABUVERSE — BEAUTIFUL AI CHATBOT
 # ==========================================
 
-def get_gemini_client():
+
 def get_gemini_client():
     try:
-        api_key = st.secrets["AQ.Ab8RN6Iifo0vCX3fkhy88OdMNJvVMDExevhG8Mz5hHjdiZ6DWA"]
+        api_key = st.secrets.get("AQ.Ab8RN6Iifo0vCX3fkhy88OdMNJvVMDExevhG8Mz5hHjdiZ6DWA", "")
+        if not api_key:
+            return None
         return genai.Client(api_key=api_key)
     except Exception as e:
         print("Gemini setup error:", e)
         return None
+
 
 def show_chatbot():
 
