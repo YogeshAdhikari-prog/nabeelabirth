@@ -364,16 +364,14 @@ def show_motion_memories(photos):
 
 def get_gemini_client():
     try:
-        api_key = st.secrets.get("AQ.Ab8RN6KV4EzUrqm6ybrw1BfZkTnj1Pebo7ewcORXzqjo0YrSqQ", "")
-        print("Gemini key found:", bool(api_key))
-
+        api_key = st.secrets.get("GEMINI_API_KEY", "")
         if not api_key:
             return None
 
         return genai.Client(api_key=api_key)
 
     except Exception as e:
-        print("Gemini setup error:", repr(e))
+        st.error(f"Gemini connection error: {e}")
         return None
 
 def show_chatbot():
