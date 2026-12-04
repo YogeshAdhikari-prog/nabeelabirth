@@ -134,34 +134,40 @@ footer {
 # --------------------------------------------------
 
 def extract_pdf_pages():
-    """
-    Converts each PDF page into a high-quality image.
-    Useful when photos are scanned, arranged in collages,
-    or embedded inside PDF pages.
-    """
 
     extracted = []
 
-    pdf_files = sorted(PDF_DIR.glob("*.pdf"))
+    # Find PDFs anywhere inside the repository
+    pdf_files = [
+        p for p in ROOT.rglob("*")
+        if p.is_file()
+        and p.suffix.lower() == ".pdf"
+        and ".git" not in p.parts
+        and CACHE_DIR not in p.parents
+    ]
 
-    for pdf_path in pdf_files:
+    for pdf_path in sorted(pdf_files):
         try:
-            pdf_hash = hashlib.md5(
-                pdf_path.read_bytes()
-            ).hexdigest()[:12]
+            pdf_bytes = pdf_path.read_bytes()
+            pdf_hash = hashlib.md5(pdf_bytes).hexdigest()[:16]
 
-            with fitz.open(pdf_path) as document:
+            with fitz.open(
+                stream=pdf_bytes,
+                filetype="pdf"
+            ) as document:
+
                 for page_number, page in enumerate(document):
+
                     output = CACHE_DIR / (
-                        f"{pdf_hash}_page_{page_number + 1}.png"
+                        f"{pdf_hash}_page_{page_number + 1}.jpg"
                     )
 
                     if not output.exists():
                         pix = page.get_pixmap(
-                            matrix=fitz.Matrix(1.8, 1.8),
+                            matrix=fitz.Matrix(2, 2),
                             alpha=False
                         )
-                        pix.save(output)
+                        pix.save(str(output))
 
                     extracted.append(str(output))
 
@@ -172,35 +178,41 @@ def extract_pdf_pages():
 
     return extracted
 
-
 # --------------------------------------------------
 # FIND VALID PHOTOS
 # --------------------------------------------------
 
+
 def get_all_photos():
+
     valid_photos = []
 
     image_extensions = {
         ".jpg", ".jpeg", ".png", ".webp"
     }
 
-    for file in sorted(PHOTO_DIR.iterdir()):
-        if file.suffix.lower() not in image_extensions:
-            continue
+    if PHOTO_DIR.exists():
 
-        try:
-            with Image.open(file) as image_file:
-                image_file.verify()
+        for file in PHOTO_DIR.rglob("*"):
 
-            valid_photos.append(str(file))
+            if not file.is_file():
+                continue
 
-        except (UnidentifiedImageError, OSError):
-            continue
+            if file.suffix.lower() not in image_extensions:
+                continue
+
+            try:
+                with Image.open(file) as img:
+                    img.verify()
+
+                valid_photos.append(str(file))
+
+            except (UnidentifiedImageError, OSError):
+                continue
 
     valid_photos.extend(extract_pdf_pages())
 
-    return valid_photos
-
+    return list(dict.fromkeys(valid_photos))
 
 # --------------------------------------------------
 # CINEMATIC MEMORY GALLERY
