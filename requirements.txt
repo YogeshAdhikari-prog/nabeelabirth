@@ -1,1 +1,6 @@
 
+streamlit
+Pillow
+PyMuPDF
+google-genai
+
