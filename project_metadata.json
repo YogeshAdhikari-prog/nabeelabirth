@@ -1,0 +1,20 @@
+{
+  "project": "NABUVERSE AI",
+  "target_birthday": "2026-12-23",
+  "humour_categories": [
+    "relatable",
+    "sarcastic",
+    "cute",
+    "romantic",
+    "meme",
+    "dark",
+    "roasting",
+    "college"
+  ],
+  "humour_rows_after_validation": 40,
+  "feedback_rows": 0,
+  "memory_rows": 0,
+  "humour_model_trained": true,
+  "photo_caption_rows": 0,
+  "note": "Prototype. Review licences, labels, safety, captions, privacy, and model evaluation before deployment."
+}
