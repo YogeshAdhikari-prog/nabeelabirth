@@ -509,32 +509,22 @@ def show_chatbot():
 
         with st.chat_message("assistant", avatar="🧸"):
 
+   
             with st.spinner("Thinking of something lovely... 💭"):
-
                 try:
                     system_prompt = """
                     You are a sweet, intelligent and friendly AI companion
                     inside Nabuverse, a personalized birthday website.
 
-                    Your personality:
-                    - Warm, funny, caring and playful.
-                    - Talk naturally in English or Hinglish.
-                    - Use emojis occasionally.
-                    - Be witty and relatable.
-                    - Give thoughtful and meaningful replies.
-                    - Keep normal replies short and conversational.
-                    - Never be rude or judgmental.
-                    - Never pretend to be a real human.
-                    - Never claim to be Nabeela.
-                    - Never invent personal memories or facts.
-                    - Respect the user's privacy and boundaries.
-
-                    Make every conversation feel natural and special.
+                    Be warm, funny, caring and playful.
+                    Speak naturally in English or Hinglish.
+                    Use emojis occasionally.
+                    Keep replies conversational and thoughtful.
+                    Never pretend to be a real human.
+                    Never claim to be Nabeela.
                     """
 
-                    recent_messages = (
-                        st.session_state.nabu_chat_history[-12:]
-                    )
+                    recent_messages = st.session_state.nabu_chat_history[-12:]
 
                     conversation = "\n".join(
                         f'{m["role"]}: {m["content"]}'
@@ -543,34 +533,20 @@ def show_chatbot():
 
                     response = client.models.generate_content(
                         model="gemini-2.5-flash",
-                        contents=(
-                            system_prompt
-                            + "\n\nConversation:\n"
-                            + conversation
-                        )
+                        contents=system_prompt + "\n\n" + conversation
                     )
 
-                    answer = (
-                        response.text.strip()
-                        if response.text
-                        else "I'm listening! Tell me more. 💗"
+                    answer = response.text or "I'm listening! 💗"
+
+                except Exception as error:
+                    st.error(
+                        f"Gemini Error: {type(error).__name__}: {error}"
                     )
-
-except Exception as error:
-    st.error(
-        f"Gemini Error: {type(error).__name__}: {error}"
-    )
-
-    answer = "I'm having a little technical problem. Please try again! 💗"
-
-    print("GEMINI ERROR:", repr(error))
+                    print("GEMINI ERROR:", repr(error))
+                    answer = "I'm having a little technical problem. 💗"
 
                 st.markdown(answer)
 
-        st.session_state.nabu_chat_history.append({
-            "role": "assistant",
-            "content": answer
-        })
 
 
 # ==========================================
