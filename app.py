@@ -57,7 +57,22 @@ h1,h2,h3 {
 footer {visibility:hidden;}
 </style>
 """, unsafe_allow_html=True)
+import os
+import glob
+import streamlit as st
 
+PHOTO_DIR = "assets/photos"
+
+photos = glob.glob(os.path.join(PHOTO_DIR, "*"))
+
+if photos:
+    cols = st.columns(3)
+
+    for i, photo in enumerate(photos):
+        with cols[i % 3]:
+            st.image(photo, use_container_width=True)
+else:
+    st.warning("No photos found. Please check assets/photos folder.")
 # ---------------- SIDEBAR ----------------
 st.sidebar.markdown("# 💗 NABUVERSE")
 st.sidebar.caption("A little universe made for Nabu")
