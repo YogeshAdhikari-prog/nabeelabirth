@@ -512,7 +512,7 @@ def choose_chat_sticker(text):
 
 
 def render_whatsapp_chat(history):
-    """Build a WhatsApp-inspired conversation window."""
+    """Render the messages area; the native Streamlit composer sits directly below it."""
     bubbles = []
     for message in history:
         outgoing = message.get("role") == "user"
@@ -537,12 +537,12 @@ def render_whatsapp_chat(history):
         bubbles.append('<div class="empty">💬<b>Your little corner for conversations.</b><span>Send the first message. I’m listening.</span></div>')
 
     page = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-    *{{box-sizing:border-box}}html,body{{margin:0;padding:0;font-family:Arial,sans-serif}}
-    .shell{{height:540px;display:flex;flex-direction:column;overflow:hidden;border:1px solid #e8d7de;border-radius:17px;background:#f7f0eb;box-shadow:0 8px 24px #53304418}}
-    .top{{height:68px;flex:0 0 68px;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#a75f7e;color:white}}
+    *{{box-sizing:border-box}}html,body{{margin:0;padding:0;font-family:Arial,sans-serif;background:#f7f0eb}}
+    .shell{{height:440px;display:flex;flex-direction:column;overflow:hidden;background:#f7f0eb}}
+    .top{{height:66px;flex:0 0 66px;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#a75f7e;color:white}}
     .avatar{{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#f9e6ee;font-size:22px}}
     .identity{{display:flex;flex-direction:column;gap:4px}}.identity strong{{font-size:15px}}.identity small{{font-size:11px;color:#fbeaf1}}
-    .body{{flex:1;overflow-y:auto;padding:16px 13px;background-color:#f7f0eb;background-image:radial-gradient(#a75f7e16 .8px,transparent .8px);background-size:17px 17px}}
+    .body{{flex:1;overflow-y:auto;padding:14px 13px;background-color:#f7f0eb;background-image:radial-gradient(#a75f7e16 .8px,transparent .8px);background-size:17px 17px}}
     .day{{width:max-content;margin:0 auto 15px;padding:6px 12px;border-radius:9px;background:#fff8ef;color:#947d72;font-size:10px}}
     .message-row{{display:flex;width:100%;margin:9px 0}}.incoming{{justify-content:flex-start}}.outgoing{{justify-content:flex-end}}
     .bubble{{max-width:min(80%,520px);padding:9px 11px 6px;border-radius:12px;box-shadow:0 1px 2px #00000012;color:#382d31;font-size:14px;line-height:1.48;overflow-wrap:anywhere}}
@@ -550,9 +550,9 @@ def render_whatsapp_chat(history):
     .sender{{font-size:10px;font-weight:700;color:#a75f7e;margin-bottom:4px}}.meta{{display:flex;justify-content:flex-end;gap:6px;margin-top:4px;color:#9a8a8d;font-size:9px}}
     .ticks{{color:#4d9caa;font-weight:bold}}.chat-sticker{{display:block;max-width:145px;max-height:145px;object-fit:contain;margin-top:8px;border-radius:9px}}
     .empty{{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#806d73;font-size:13px}}
-    @media(max-width:600px){{.shell{{height:510px}}.bubble{{max-width:89%;font-size:13px}}.body{{padding:12px 8px}}}}
+    @media(max-width:600px){{.shell{{height:410px}}.bubble{{max-width:89%;font-size:13px}}.body{{padding:12px 8px}}}}
     </style></head><body><div class="shell"><div class="top"><div class="avatar">💗</div><div class="identity"><strong>Yogesh's chat corner</strong><small>AI-powered · replies in Yogesh's vibe</small></div></div><div class="body" id="chat"><div class="day">TODAY</div>{''.join(bubbles)}</div></div><script>const c=document.getElementById('chat');c.scrollTop=c.scrollHeight;</script></body></html>"""
-    components.html(page, height=550, scrolling=False)
+    components.html(page, height=450, scrolling=False)
 
 
 def show_chatbot():
@@ -560,7 +560,8 @@ def show_chatbot():
     <style>
       .wa-title{text-align:center;color:#a75f7e;font-size:29px;font-weight:800;margin:4px 0 3px}
       .wa-subtitle{text-align:center;color:#9b7c89;font-size:13px;margin:0 0 18px}
-      div[data-testid="stChatInput"]{border:1px solid #dfb2c5;border-radius:18px;background:#fff;box-shadow:0 4px 15px #64374b12}
+      div[data-testid="stVerticalBlockBorderWrapper"]{border:1px solid #e8d7de!important;border-radius:18px!important;background:#f7f0eb!important;padding:0 12px 10px!important;box-shadow:0 8px 24px #53304418}
+      div[data-testid="stChatInput"]{border:1px solid #dfb2c5;border-radius:15px;background:#fff;box-shadow:0 3px 10px #64374b10;margin-top:0}
       div[data-testid="stChatInput"] textarea{background:#fff!important}
     </style>""", unsafe_allow_html=True)
     st.markdown('<div class="wa-title">💬 A little chat with Yogesh</div>', unsafe_allow_html=True)
@@ -579,28 +580,24 @@ def show_chatbot():
             "sticker":choose_chat_sticker("hello")
         }]
 
-    action_col, _ = st.columns([1,5])
-    with action_col:
-        if st.button("🗑️ Clear chat", key="clear_nabu_chat"):
-            st.session_state.nabu_chat_history=[]
-            st.rerun()
+    with st.container(border=True):
+        render_whatsapp_chat(st.session_state.nabu_chat_history)
+        prompt=st.chat_input("Message Yogesh…")
+        if prompt:
+            st.session_state.nabu_chat_history.append({
+                "role":"user","content":prompt,"time":datetime.now().strftime("%I:%M %p")
+            })
+            thinking_area=st.empty()
+            gif=ROOT/"assets"/"sticker"/"Thinking of a Good Reply.gif"
+            if gif.is_file():
+                gif_data=base64.b64encode(gif.read_bytes()).decode("utf-8")
+                with thinking_area.container():
+                    components.html(f'<div style="padding:7px 10px;background:#fff;border-radius:12px;width:max-content"><img src="data:image/gif;base64,{gif_data}" style="width:135px;max-width:55%;height:auto;display:block"></div>',height=130,scrolling=False)
+            else:
+                thinking_area.caption("Typing a reply… 💭")
 
-    prompt=st.chat_input("Message Yogesh's chat corner…")
-    if prompt:
-        st.session_state.nabu_chat_history.append({
-            "role":"user","content":prompt,"time":datetime.now().strftime("%I:%M %p")
-        })
-        thinking_area=st.empty()
-        gif=ROOT/"assets"/"sticker"/"Thinking of a Good Reply.gif"
-        if gif.is_file():
-            gif_data=base64.b64encode(gif.read_bytes()).decode("utf-8")
-            with thinking_area.container():
-                components.html(f'<div style="padding:8px;background:#fff;border-radius:12px;width:max-content"><img src="data:image/gif;base64,{gif_data}" style="width:150px;max-width:60%;height:auto"></div>',height=145,scrolling=False)
-        else:
-            thinking_area.caption("Typing a reply… 💭")
-
-        try:
-            system_prompt = """
+            try:
+                system_prompt = """
 You are the AI chat companion inside Nabuverse, a birthday website made by Yogesh for Nabeela (Nabu).
 Make this feel like a natural WhatsApp conversation: warm, playful, witty, caring and gently cheeky.
 Match her language and energy: natural Hinglish when she uses it, simple English otherwise.
@@ -611,26 +608,31 @@ but respectful, never possessive, controlling, guilt-tripping or overly dramatic
 real-life events or shared memories. If asked, be transparent that you are an AI companion replying
 in a style inspired by Yogesh, not Yogesh himself.
 """
-            recent=st.session_state.nabu_chat_history[-16:]
-            conversation="\n".join(f'{m["role"]}: {m["content"]}' for m in recent)
-            response=client.models.generate_content(
-                model="gemini-3.5-flash",
-                contents=system_prompt+"\n\nConversation:\n"+conversation
-            )
-            answer=response.text or "I'm here, tell me more 💗"
-        except Exception as error:
-            st.error(f"Gemini Error: {type(error).__name__}: {error}")
-            print("GEMINI ERROR:",repr(error))
-            answer="Oops, my reply got stuck for a moment. Try sending that again? 💗"
+                recent=st.session_state.nabu_chat_history[-16:]
+                conversation="\n".join(f'{m["role"]}: {m["content"]}' for m in recent)
+                response=client.models.generate_content(
+                    model="gemini-3.5-flash",
+                    contents=system_prompt+"\n\nConversation:\n"+conversation
+                )
+                answer=response.text or "I'm here, tell me more 💗"
+            except Exception as error:
+                st.error(f"Gemini Error: {type(error).__name__}: {error}")
+                print("GEMINI ERROR:",repr(error))
+                answer="Oops, my reply got stuck for a moment. Try sending that again? 💗"
 
-        thinking_area.empty()
-        sticker=choose_chat_sticker(prompt+" "+answer)
-        st.session_state.nabu_chat_history.append({
-            "role":"assistant","content":answer,
-            "time":datetime.now().strftime("%I:%M %p"),"sticker":sticker
-        })
+            thinking_area.empty()
+            sticker=choose_chat_sticker(prompt+" "+answer)
+            st.session_state.nabu_chat_history.append({
+                "role":"assistant","content":answer,
+                "time":datetime.now().strftime("%I:%M %p"),"sticker":sticker
+            })
+            st.rerun()
 
-    render_whatsapp_chat(st.session_state.nabu_chat_history)
+    action_col, _ = st.columns([1,5])
+    with action_col:
+        if st.button("🗑️ Clear chat", key="clear_nabu_chat"):
+            st.session_state.nabu_chat_history=[]
+            st.rerun()
 
 
 
