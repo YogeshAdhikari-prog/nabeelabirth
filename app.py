@@ -985,7 +985,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     .memory-card {
         position: relative;
         width: 100%;
-        max-width: 470px;
+        max-width: 800px;
         margin: 0 auto;
         padding: 20px 20px 26px;
         background: #ffffff;
