@@ -594,7 +594,8 @@ def show_chatbot():
         gif=ROOT/"assets"/"sticker"/"Thinking of a Good Reply.gif"
         if gif.is_file():
             gif_data=base64.b64encode(gif.read_bytes()).decode("utf-8")
-            components.html(f'<div style="padding:8px;background:#fff;border-radius:12px;width:max-content"><img src="data:image/gif;base64,{gif_data}" style="width:150px;max-width:60%;height:auto"></div>',height=145,scrolling=False)
+            with thinking_area.container():
+                components.html(f'<div style="padding:8px;background:#fff;border-radius:12px;width:max-content"><img src="data:image/gif;base64,{gif_data}" style="width:150px;max-width:60%;height:auto"></div>',height=145,scrolling=False)
         else:
             thinking_area.caption("Typing a reply… 💭")
 
