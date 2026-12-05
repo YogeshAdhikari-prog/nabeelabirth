@@ -106,7 +106,7 @@ def find_floral_image(prefix: str) -> Path | None:
     return None
 
 
-def image_to_data_uri(path: Path, max_side: int = 1400) -> str | None:
+def image_to_data_uri(path: Path, max_side: int = 1000) -> str | None:
     """Read an image safely with EXIF orientation correction and return a base64 data URI."""
     try:
         with Image.open(path) as img:
@@ -117,7 +117,7 @@ def image_to_data_uri(path: Path, max_side: int = 1400) -> str | None:
             buf = BytesIO()
             fmt = "PNG" if img.mode == "RGBA" else "JPEG"
             if fmt == "JPEG":
-                img.save(buf, format="JPEG", quality=86, optimize=True)
+                img.save(buf, format="JPEG", quality=72, optimize=True)
                 mime = "image/jpeg"
             else:
                 img.save(buf, format="PNG", optimize=True)
@@ -146,7 +146,7 @@ def extract_pdf_pages():
 
                     if not image_path.exists():
                         pix = page.get_pixmap(
-                            matrix=fitz.Matrix(2, 2),
+                            matrix=fitz.Matrix(1.25, 1.25),
                             alpha=False,
                         )
                         pix.save(str(image_path))
@@ -897,7 +897,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
             safe_note = html.escape(item["note"])
             safe_name = html.escape(item["name"])
             cards += f"""
-            <div class="memory-card" onclick="openLightbox(this)" data-src="{item['image']}" data-title="{safe_name}" data-note="{safe_note}">
+            <div class="memory-card" onclick="openLightbox(this)" data-title="{safe_name}" data-note="{safe_note}">
                 <div class="tape"></div>
                 <div class="photo-frame">
                     <img src="{item['image']}" alt="{safe_name}">
@@ -1021,7 +1021,11 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         line-height: 21px;
         font-style: italic;
         text-align: left;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
+        word-break: normal;
+        white-space: normal;
+        writing-mode: horizontal-tb;
+        width: 100%;
         background-image: repeating-linear-gradient(
             to bottom,
             transparent 0,
@@ -1266,7 +1270,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
 
     function openLightbox(el) {
-        document.getElementById("lb-img").src = el.dataset.src;
+        document.getElementById("lb-img").src = el.querySelector("img").src;
         document.getElementById("lb-img").alt = el.dataset.title;
         document.getElementById("lb-title").textContent = el.dataset.title;
         document.getElementById("lb-note").textContent = el.dataset.note;
