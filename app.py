@@ -130,32 +130,28 @@ def image_to_data_uri(path: Path, max_side: int = 1400) -> str | None:
 
 
 def extract_pdf_pages():
+    """Render every page from PDFs stored directly in assets/photos."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     extracted_photos = []
 
     for pdf_file in sorted(PDF_DIR.glob("*.pdf")):
         try:
-            pdf = fitz.open(pdf_file)
+            pdf_hash = hashlib.md5(pdf_file.read_bytes()).hexdigest()[:10]
 
-            pdf_hash = hashlib.md5(
-                pdf_file.read_bytes()
-            ).hexdigest()[:10]
-
-            for page_number, page in enumerate(pdf):
-                image_path = CACHE_DIR / (
-                    f"{pdf_file.stem}_{pdf_hash}_{page_number + 1}.jpg"
-                )
-
-                if not image_path.exists():
-                    pix = page.get_pixmap(
-                        matrix=fitz.Matrix(2, 2),
-                        alpha=False
+            with fitz.open(pdf_file) as pdf:
+                for page_number, page in enumerate(pdf):
+                    image_path = CACHE_DIR / (
+                        f"{pdf_file.stem}_{pdf_hash}_{page_number + 1}.jpg"
                     )
-                    pix.save(str(image_path))
 
-                extracted_photos.append(str(image_path))
+                    if not image_path.exists():
+                        pix = page.get_pixmap(
+                            matrix=fitz.Matrix(2, 2),
+                            alpha=False,
+                        )
+                        pix.save(str(image_path))
 
-            pdf.close()
+                    extracted_photos.append(str(image_path))
 
         except Exception as error:
             print(f"PDF error: {pdf_file.name}: {error}")
@@ -164,18 +160,16 @@ def extract_pdf_pages():
 
 
 def get_all_photos():
+    """Collect normal image files plus rendered pages from every PDF."""
     PHOTO_DIR.mkdir(parents=True, exist_ok=True)
-
     extensions = {".jpg", ".jpeg", ".png", ".webp"}
 
     photos = [
         str(file)
-        for file in PHOTO_DIR.iterdir()
+        for file in sorted(PHOTO_DIR.iterdir())
         if file.is_file() and file.suffix.lower() in extensions
     ]
-
     photos.extend(extract_pdf_pages())
-
     return photos
 
 
