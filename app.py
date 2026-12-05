@@ -227,40 +227,88 @@ def show_motion_memories(photos):
     if not photos:
         st.info(
             "Your memory gallery is waiting for photos. "
-            "Upload JPG/PNG images to assets/photos or PDFs to assets/pdfs."
+            "Upload JPG/PNG images to assets/photos or PDFs to assets/photos."
         )
         return
+
+    # Each photo gets its own caption. The memory number guarantees uniqueness
+    # even when the gallery contains more photos than the caption collection.
+    memory_notes = [
+        "A little moment that deserves to stay forever.",
+        "Some smiles make an ordinary day feel golden.",
+        "A page from a story worth reading again.",
+        "The kind of memory that quietly makes you smile.",
+        "A beautiful second, saved from the rush of time.",
+        "Even the smallest moments can mean the most.",
+        "A soft reminder that happiness lives in details.",
+        "One photograph, a thousand little feelings.",
+        "A moment that feels just as lovely every time.",
+        "Keeping this little piece of joy close.",
+        "Some memories never lose their warmth.",
+        "A snapshot of a day made a little brighter.",
+        "The best stories are hidden in simple moments.",
+        "A smile worth putting in a frame.",
+        "A tiny piece of magic from our collection.",
+        "This moment deserves its own little corner.",
+        "A memory to return to on a cloudy day.",
+        "Proof that the sweetest things are often simple.",
+        "A lovely moment, held still for a while.",
+        "A little happiness pressed between these pages.",
+        "A photograph full of things words cannot explain.",
+        "The sort of moment you wish you could replay.",
+        "A bright little chapter in the memory book.",
+        "A reminder to treasure the here and now.",
+        "A moment made special simply by being remembered.",
+        "A frame full of warmth and good feelings.",
+        "A little sunshine tucked inside a photograph.",
+        "Some days leave the prettiest footprints.",
+        "A memory that makes time feel gentle.",
+        "One more reason to smile at the past.",
+    ]
 
     cards = ""
 
     for index, photo_path in enumerate(photos):
         try:
-            with Image.open(photo_path) as image_file:
-                image_file.thumbnail((900, 900))
+            with Image.open(photo_path) as source_image:
+                image_file = source_image.convert("RGB")
+                image_file.thumbnail((1000, 750))
                 from io import BytesIO
 
                 buffer = BytesIO()
-                image_file.save(buffer, format="JPEG", quality=85)
+                image_file.save(buffer, format="JPEG", quality=88, optimize=True)
                 encoded = base64.b64encode(
                     buffer.getvalue()
                 ).decode("utf-8")
 
+            note_text = memory_notes[index % len(memory_notes)]
+            unique_note = f"{note_text}  ·  Memory {index + 1:02d}"
+
             cards += f"""
-                <div class="memory memory-{index % 5}">
-                    <img src="data:image/jpeg;base64,{encoded}">
-                    <div class="memory-overlay">
-                        <span>♡</span>
+                <article class="memory memory-{index % 5}">
+                    <div class="photo-wrap">
+                        <img
+                            src="data:image/jpeg;base64,{encoded}"
+                            alt="Memory photograph {index + 1}"
+                            loading="eager"
+                        >
                     </div>
-                </div>
+                    <div class="memory-note">
+                        <span class="note-number">MEMORY {index + 1:02d}</span>
+                        <p>{unique_note}</p>
+                    </div>
+                </article>
             """
 
-        except Exception:
+        except Exception as error:
+            st.warning(f"Could not display photo {index + 1}: {error}")
             continue
 
     gallery_html = f"""
     <!DOCTYPE html>
     <html>
     <head>
+    <meta charset="utf-8">
     <style>
         * {{ box-sizing: border-box; }}
 
@@ -268,21 +316,21 @@ def show_motion_memories(photos):
             margin: 0;
             padding: 12px 4px 25px;
             background: transparent;
-            font-family: sans-serif;
+            font-family: Georgia, serif;
         }}
 
         .gallery {{
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 17px;
+            gap: 20px;
         }}
 
         .memory {{
-            position: relative;
-            height: 285px;
+            min-width: 0;
             overflow: hidden;
-            border-radius: 19px;
-            background: #f5dce5;
+            border-radius: 17px;
+            background: #fffdf8;
+            border: 1px solid #eadfda;
             box-shadow: 0 8px 24px rgba(80,40,60,.13);
             animation: float 5s ease-in-out infinite;
         }}
@@ -291,54 +339,74 @@ def show_motion_memories(photos):
             animation-delay: -2.5s;
         }}
 
-        .memory img {{
+        .photo-wrap {{
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            padding: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f4eee8;
+        }}
+
+        .photo-wrap img {{
+            display: block;
             width: 100%;
             height: 100%;
-            object-fit: cover;
+            object-fit: contain;
+            object-position: center;
+        }}
+
+        .memory-note {{
+            min-height: 116px;
+            padding: 13px 16px 16px;
+            background:
+                repeating-linear-gradient(
+                    to bottom,
+                    #fffdf8 0,
+                    #fffdf8 27px,
+                    #eadfe3 28px
+                );
+            color: #604653;
+        }}
+
+        .note-number {{
             display: block;
-            animation: breathe 12s ease-in-out infinite alternate;
-            transition: transform .8s ease, filter .8s ease;
+            margin-bottom: 5px;
+            color: #b2768f;
+            font-family: Arial, sans-serif;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 2px;
         }}
 
-        .memory:hover img {{
-            transform: scale(1.13);
-            filter: brightness(.82);
-        }}
-
-        .memory-overlay {{
-            position: absolute;
-            inset: 0;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            color: white;
-            font-size: 42px;
-            opacity: 0;
-            transition: opacity .5s ease;
-            pointer-events: none;
-        }}
-
-        .memory:hover .memory-overlay {{
-            opacity: 1;
+        .memory-note p {{
+            margin: 0;
+            min-height: 56px;
+            font-family: Georgia, serif;
+            font-size: 15px;
+            line-height: 28px;
+            overflow-wrap: anywhere;
+            white-space: normal;
+            writing-mode: horizontal-tb;
+            word-break: normal;
         }}
 
         @keyframes float {{
             0%, 100% {{ transform: translateY(0); }}
-            50% {{ transform: translateY(-7px); }}
+            50% {{ transform: translateY(-5px); }}
         }}
 
-        @keyframes breathe {{
-            from {{ transform: scale(1); }}
-            to {{ transform: scale(1.08); }}
-        }}
-
-        @media(max-width: 650px) {{
+        @media(max-width: 850px) {{
             .gallery {{
                 grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 10px;
+                gap: 13px;
             }}
-            .memory {{
-                height: 220px;
+        }}
+
+        @media(max-width: 520px) {{
+            .gallery {{
+                grid-template-columns: 1fr;
             }}
         }}
     </style>
@@ -351,7 +419,7 @@ def show_motion_memories(photos):
 
     components.html(
         gallery_html,
-        height=max(320, ((len(photos) + 2) // 3) * 305 + 35),
+        height=max(420, ((len(photos) + 2) // 3) * 440 + 60),
         scrolling=True
     )
 
