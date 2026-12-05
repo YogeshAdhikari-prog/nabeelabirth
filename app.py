@@ -934,7 +934,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     .book-area {
         width: 100%;
-        max-width: 1160px;
+        max-width: 1600px;
         margin: auto;
         perspective: 1800px;
     }
@@ -942,7 +942,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         position: relative;
         display: flex;
         width: 100%;
-        min-height: 760px;
+        min-height: 1000px;
         border-radius: 12px;
         box-shadow: 0 22px 55px rgba(0, 0, 0, 0.35);
         transform-style: preserve-3d;
@@ -950,7 +950,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     .paper-page {
         position: relative;
         width: 50%;
-        min-height: 760px;
+        min-height: 1000px;
         padding: 34px 34px 58px;
         overflow: hidden;
         background-color: #fffaf2;
@@ -1018,8 +1018,9 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     .photo-frame {
         width: 100%;
-        min-height: 280px;
-        max-height: 520px;
+        max-width: 800px;
+        aspect-ratio: 4 / 3;
+        max-height: 600px;
         background: #f5efe6;
         overflow: hidden;
         display: flex;
@@ -1028,8 +1029,9 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     .photo-frame img {
         width: 100%;
-        height: auto;
-        max-height: 520px;
+        height: 100%;
+        max-width: 800px;
+        max-height: 600px;
         object-fit: contain;
         display: block;
     }
@@ -1180,13 +1182,13 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     @media (max-width: 680px) {
         .book { flex-direction: column; min-height: auto; }
-        .paper-page { width: 100%; min-height: 700px; padding: 28px 20px 54px; }
+        .paper-page { width: 100%; min-height: 1000px; padding: 28px 20px 54px; }
         .paper-page:first-child { border-radius: 12px 12px 0 0; }
         .paper-page:last-child { border-radius: 0 0 12px 12px; }
         .photo-layout { grid-template-columns: 1fr; }
         .memory-card { max-width: 100%; }
-        .photo-frame { min-height: 220px; max-height: 420px; }
-        .photo-frame img { max-height: 420px; }
+        .photo-frame { width: 100%; max-width: 800px; aspect-ratio: 4 / 3; max-height: 600px; }
+        .photo-frame img { width: 100%; height: 100%; max-width: 800px; max-height: 600px; object-fit: contain; }
         .memory-note { min-height: 180px; font-size: 15px; line-height: 30px; }
         .turning-page { display: none !important; }
     }
@@ -1339,7 +1341,7 @@ def show_memories():
 
     photos = get_all_photos()
     diary_html = build_gallery_html(tuple(str(p) for p in photos))
-    components.html(diary_html, height=980, scrolling=True)
+    components.html(diary_html, height=1120, scrolling=True)
 
 
 # ==================================================
