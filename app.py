@@ -1,6 +1,8 @@
 import base64
 import hashlib
 import html
+import json
+import os
 import random
 from datetime import date
 from io import BytesIO
@@ -14,7 +16,7 @@ from google.genai import types
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 # ==================================================
-# ✏️  EDIT THIS PART — make it yours
+# EDIT THIS PART — make it yours
 # ==================================================
 
 HER_NAME = "Nabu"
@@ -29,7 +31,7 @@ LETTER = [
     "is one I'd happily watch on repeat.",
     "Thank you for being the kind of person who makes ordinary days feel "
     "like something worth keeping.",
-    "Happy birthday. This one's all yours. ♡",
+    "Happy birthday. This one's all yours.",
 ]
 
 # Cards that flip on the Home tab. Replace these with YOUR real reasons.
@@ -42,28 +44,35 @@ REASONS = [
     ("You, being you", "Never change that part."),
 ]
 
-# Optional captions for photos. Key = the file name, value = the caption.
+# Optional captions for your own photos. Key = file name, value = caption.
 # Example: "beach.jpg": "That sunset we waited for"
-CAPTIONS = {}
+CAPTIONS = {
+    "memory_sunflower_meadow.jpg": "Some moments are too bright and warm to ever be forgotten.",
+    "memory_rose_window.jpg": "If happiness had a quiet morning, it would look just like this.",
+    "memory_garden_tea.jpg": "The smallest moments often become the biggest memories.",
+    "hero_roses_sunflowers.jpg": "One of my favourite pages in our story — warm gold and crimson.",
+    "gate_floral_letter.jpg": "Words written slowly, tucked between fresh petals and quiet wishes.",
+}
 
-# Surprise lines shown when she taps the "Surprise me" button.
+# Surprise lines shown when she taps "Surprise me".
 SURPRISES = [
-    "You are someone's favourite person today. 💗",
-    "Today's rule: no stress, only cake. 🎂",
-    "You make the world a softer place. 🌷",
-    "Somebody is really glad you were born. ✨",
-    "Take a deep breath. You're doing beautifully. 🌸",
+    "You are someone's favourite person today.",
+    "Today's rule: no stress, only warmth and cake.",
+    "You make the world a softer, brighter place — just like sunflowers in morning light.",
+    "Somebody is endlessly glad you were born.",
+    "Take a deep breath. You're doing beautifully.",
+    "Like a garden of roses and sunflowers, you bring both grace and warmth everywhere you go.",
 ]
 
-GEMINI_MODEL = st.secrets.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_MODEL = st.secrets.get("GEMINI_MODEL", os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen"))
 
 # ==================================================
-# PAGE SETUP
+# PAGE SETUP & PATHS
 # ==================================================
 
 st.set_page_config(
-    page_title=f"Nabuverse | A Little World of {HER_NAME}",
-    page_icon="💗",
+    page_title=f"Nabuverse | Sunflowers, Roses & Memories for {HER_NAME}",
+    page_icon="🌻",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -71,283 +80,767 @@ st.set_page_config(
 ROOT = Path(__file__).parent
 PHOTO_DIR = ROOT / "assets" / "photos"
 PDF_DIR = ROOT / "assets" / "pdfs"
+FLORAL_DIR = ROOT / "assets" / "floral"
+FALLBACK_FLORAL_DIR = ROOT / "src" / "assets" / "images"
 CACHE_DIR = ROOT / ".nabu_photo_cache"
 
-for folder in (PHOTO_DIR, PDF_DIR, CACHE_DIR):
+for folder in (PHOTO_DIR, PDF_DIR, FLORAL_DIR, CACHE_DIR):
     folder.mkdir(parents=True, exist_ok=True)
 
+
 # ==================================================
-# DESIGN SYSTEM
-#   blush   #fdf1ee   page
-#   rose    #d1334a   accents, buttons
-#   plum    #4a2236   headings
-#   mauve   #8a6377   body text
-#   gold    #c9a15a   little sparkles
+# IMAGE HELPERS
 # ==================================================
 
-def make_flowers(count, once=False):
-    """Flowers that drift down the screen. once=True plays a single shower."""
-    rng = random.Random()
-    petals = []
+def find_floral_image(prefix: str) -> Path | None:
+    """Locate a generated sunflower/rose photograph in assets/floral or src/assets/images."""
+    for directory in (FLORAL_DIR, FALLBACK_FLORAL_DIR):
+        if not directory.exists():
+            continue
+        exact = directory / f"{prefix}.jpg"
+        if exact.exists():
+            return exact
+        matches = sorted(directory.glob(f"{prefix}*.jpg"))
+        if matches:
+            return matches[0]
+    return None
+
+
+def image_to_data_uri(path: Path, max_side: int = 1400) -> str | None:
+    """Read an image safely with EXIF orientation correction and return a base64 data URI."""
+    try:
+        with Image.open(path) as img:
+            img = ImageOps.exif_transpose(img)
+            if img.mode not in ("RGB", "RGBA"):
+                img = img.convert("RGB")
+            img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+            buf = BytesIO()
+            fmt = "PNG" if img.mode == "RGBA" else "JPEG"
+            if fmt == "JPEG":
+                img.save(buf, format="JPEG", quality=86, optimize=True)
+                mime = "image/jpeg"
+            else:
+                img.save(buf, format="PNG", optimize=True)
+                mime = "image/png"
+            encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+            return f"data:{mime};base64,{encoded}"
+    except (UnidentifiedImageError, OSError, ValueError):
+        return None
+
+
+def extract_pdf_pages(pdf_path: Path) -> list[Path]:
+    """Render each page of a PDF in assets/pdfs into a cached JPEG inside .nabu_photo_cache."""
+    stat = pdf_path.stat()
+    fingerprint = hashlib.sha256(
+        f"{pdf_path.name}:{stat.st_size}:{stat.st_mtime_ns}".encode("utf-8")
+    ).hexdigest()[:16]
+
+    cached = sorted(CACHE_DIR.glob(f"{pdf_path.stem}_{fingerprint}_p*.jpg"))
+    if cached:
+        return cached
+
+    rendered: list[Path] = []
+    try:
+        with fitz.open(pdf_path) as doc:
+            for idx, page in enumerate(doc):
+                pix = page.get_pixmap(dpi=160)
+                out_path = CACHE_DIR / f"{pdf_path.stem}_{fingerprint}_p{idx + 1:03d}.jpg"
+                pix.save(str(out_path))
+                rendered.append(out_path)
+    except Exception:
+        return []
+    return rendered
+
+
+def get_all_photos() -> list[Path]:
+    """Collect user photos, rendered PDF pages, and floral keepsakes when none are added yet."""
+    valid_exts = {".jpg", ".jpeg", ".png", ".webp"}
+    collected: list[Path] = []
+
+    if PHOTO_DIR.exists():
+        for file in sorted(PHOTO_DIR.iterdir()):
+            if file.is_file() and file.suffix.lower() in valid_exts:
+                collected.append(file)
+
+    if PDF_DIR.exists():
+        for pdf in sorted(PDF_DIR.glob("*.pdf")):
+            collected.extend(extract_pdf_pages(pdf))
+
+    if not collected:
+        for name in (
+            "memory_sunflower_meadow",
+            "memory_rose_window",
+            "memory_garden_tea",
+            "hero_roses_sunflowers",
+            "gate_floral_letter",
+        ):
+            found = find_floral_image(name)
+            if found:
+                collected.append(found)
+
+    return collected
+
+
+# ==================================================
+# ROMANTIC BOTANICAL DESIGN SYSTEM (SUNFLOWERS & ROSES)
+#   paper       #fbf8f3   warm cotton background
+#   linen       #f5efe6   structural surface
+#   ink         #2b181e   headings & primary copy
+#   umber       #664d53   muted prose & captions
+#   crimson     #b8233c   velvet rose primary accent
+#   sunflower   #d98a16   golden sunflower accent
+#   border      #e8ddd1   warm hairline border
+# ==================================================
+
+def make_petal_drift(count: int = 16, once: bool = False) -> str:
+    """Render delicate SVG rose and sunflower petals drifting across the viewport."""
+    rng = random.Random(42 if not once else None)
+    svgs: list[str] = []
     for _ in range(count):
-        flower = rng.choice(["🌸", "🌹", "🌷", "🌺", "🌼", "💮", "🌹"])
-        petals.append(
-            f'<span class="flower{" once" if once else ""}" '
-            f'style="left:{rng.randint(0, 96)}%;font-size:{rng.randint(22, 42)}px;'
-            f"animation-duration:{rng.uniform(7, 12):.1f}s;"
-            f"animation-delay:{rng.uniform(0, 7):.1f}s;"
-            f'--dx:{rng.randint(-90, 90)}px">{flower}</span>'
+        kind = rng.choice(["rose", "sunflower", "blush"])
+        fill = "#b8233c" if kind == "rose" else "#e5a024" if kind == "sunflower" else "#e6a4b0"
+        path_d = (
+            "M12 2C14.8 5.8 16.5 10.5 15.2 15.8C14.2 19.6 12.8 21.5 12 22C11.2 21.5 9.8 19.6 8.8 15.8C7.5 10.5 9.2 5.8 12 2Z"
+            if kind == "sunflower"
+            else "M12 3C16.5 3 20 6.8 19.5 12.2C19 17.5 15.2 20.8 12 21C8.8 20.8 5 17.5 4.5 12.2C4 6.8 7.5 3 12 3Z"
         )
-    return '<div aria-hidden="true">' + "".join(petals) + "</div>"
+        left = rng.randint(2, 95)
+        size = rng.randint(14, 26)
+        duration = rng.uniform(8.5, 13.5)
+        delay = rng.uniform(0.0, 5.0)
+        sway = rng.randint(-75, 75)
+        svgs.append(
+            f'<svg viewBox="0 0 24 24" class="petal{" once" if once else ""}" '
+            f'style="left:{left}%;width:{size}px;height:{size}px;'
+            f'animation-duration:{duration:.1f}s;animation-delay:{delay:.1f}s;'
+            f'--dx:{sway}px">'
+            f'<path d="{path_d}" fill="{fill}" fill-opacity="0.82"/></svg>'
+        )
+    return '<div aria-hidden="true" class="petal-layer">' + "".join(svgs) + "</div>"
 
-
-random.seed(7)
-HEARTS = "".join(
-    f'<span class="fh" style="left:{random.randint(2, 96)}%;'
-    f"font-size:{random.randint(14, 30)}px;"
-    f"animation-duration:{random.randint(14, 26)}s;"
-    f'animation-delay:-{random.randint(0, 24)}s">'
-    f'{random.choice(["♥", "♥", "♥", "♡"])}</span>'
-    for _ in range(14)
-)
 
 st.markdown(
     """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
 
-html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
+html, body, [class*="css"] {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
 
 .stApp {
-    background:
-        radial-gradient(circle at 8% 4%, #ffdce7 0, transparent 32%),
-        radial-gradient(circle at 92% 18%, #ffe9d6 0, transparent 30%),
-        radial-gradient(circle at 50% 100%, #f7d9e6 0, transparent 40%),
-        #fdf1ee;
-    color: #4a2236;
+    background-color: #fbf8f3;
+    color: #2b181e;
 }
 
-header[data-testid="stHeader"] { background: transparent; }
-#MainMenu, footer { visibility: hidden; }
-
-.block-container { max-width: 1100px; padding-top: 1.5rem; padding-bottom: 4rem; }
-
-h1, h2, h3 { font-family: 'Playfair Display', serif !important; color: #4a2236 !important; }
-
-/* floating hearts (behind everything, never clickable) */
-.fh {
-    position: fixed; bottom: -40px; z-index: 0; pointer-events: none;
-    color: rgba(220, 30, 55, .32);
-    animation: rise linear infinite;
+header[data-testid="stHeader"] {
+    background: transparent;
 }
-@keyframes rise {
-    0%   { transform: translateY(0) rotate(0deg); opacity: 0; }
-    10%  { opacity: 1; }
-    90%  { opacity: 1; }
-    100% { transform: translateY(-112vh) rotate(40deg); opacity: 0; }
+#MainMenu, footer, [data-testid="stToolbar"] {
+    visibility: hidden;
 }
 
-/* falling flowers */
-.flower {
-    position: fixed; top: 0; z-index: 6; pointer-events: none; opacity: 0;
-    animation-name: fall; animation-timing-function: ease-in-out;
+.block-container {
+    max-width: 1140px;
+    padding-top: 1.5rem;
+    padding-bottom: 4rem;
+}
+
+h1, h2, h3, h4 {
+    font-family: 'Playfair Display', Georgia, serif !important;
+    color: #2b181e !important;
+    letter-spacing: -0.015em;
+}
+
+/* SVG Falling Petals (compositor-only) */
+.petal-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 30;
+}
+.petal {
+    position: fixed;
+    top: -28px;
+    opacity: 0;
+    animation-name: petalFall;
+    animation-timing-function: ease-in-out;
     animation-iteration-count: infinite;
-    filter: drop-shadow(0 4px 6px rgba(120, 20, 40, .25));
+    filter: drop-shadow(0 3px 5px rgba(43, 24, 30, 0.14));
 }
-.flower.once { animation-iteration-count: 1; animation-fill-mode: both; }
-@keyframes fall {
-    0%   { transform: translate3d(0, -12vh, 0) rotate(0deg); opacity: 0; }
-    8%   { opacity: 1; }
-    50%  { transform: translate3d(var(--dx), 52vh, 0) rotate(200deg); }
-    92%  { opacity: 1; }
-    100% { transform: translate3d(calc(var(--dx) * -.6), 112vh, 0) rotate(380deg); opacity: 0; }
+.petal.once {
+    animation-iteration-count: 1;
+    animation-fill-mode: both;
+}
+@keyframes petalFall {
+    0%   { transform: translate3d(0, -8vh, 0) rotate(0deg); opacity: 0; }
+    12%  { opacity: 0.85; }
+    50%  { transform: translate3d(var(--dx), 48vh, 0) rotate(145deg); }
+    88%  { opacity: 0.75; }
+    100% { transform: translate3d(calc(var(--dx) * -0.5), 108vh, 0) rotate(290deg); opacity: 0; }
 }
 
-/* hero */
-.hero {
-    position: relative; z-index: 1; text-align: center;
-    padding: 70px 24px 58px; margin-bottom: 22px; border-radius: 32px;
-    background: linear-gradient(135deg, rgba(255,255,255,.75), rgba(255,236,242,.85));
-    border: 1px solid #f3d3df;
-    box-shadow: 0 18px 50px rgba(209, 51, 74, .12);
+/* Gate Card */
+.gate-shell {
+    border: 1px solid #e8ddd1;
+    background: #fffdf9;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(68, 32, 40, 0.08);
+    margin: 2rem auto 1.25rem;
 }
-.hero h1 {
-    font-size: clamp(40px, 7vw, 74px); line-height: 1.05; margin: 0;
-    letter-spacing: -1.5px;
-    background: linear-gradient(100deg, #4a2236 10%, #d1334a 50%, #c9a15a 90%);
-    background-size: 200% auto;
-    -webkit-background-clip: text; background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: shine 7s linear infinite;
+.gate-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
 }
-@keyframes shine { to { background-position: 200% center; } }
-.hero p { color: #8a6377; font-size: 18px; margin: 16px 0 0; }
+.gate-copy {
+    padding: 48px 44px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+.gate-kicker {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #664d53;
+    margin: 0;
+}
+.gate-title {
+    font-family: 'Playfair Display', serif !important;
+    font-size: clamp(28px, 3.6vw, 42px) !important;
+    line-height: 1.15 !important;
+    margin: 24px 0 22px !important;
+    color: #2b181e !important;
+}
+.gate-poem p {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 19px;
+    line-height: 1.7;
+    color: #664d53;
+    margin: 0 0 10px;
+    opacity: 0;
+    animation: fadeLine 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.gate-poem p:nth-child(1) { animation-delay: 0.25s; }
+.gate-poem p:nth-child(2) { animation-delay: 0.9s; }
+.gate-poem p:nth-child(3) { animation-delay: 1.55s; }
+.gate-poem p:nth-child(4) { animation-delay: 2.2s; }
+@keyframes fadeLine {
+    from { opacity: 0; transform: translate3d(0, 8px, 0); }
+    to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.gate-meta {
+    margin-top: 28px;
+    padding-top: 18px;
+    border-top: 1px solid #efe5da;
+    font-size: 12px;
+    color: #664d53;
+}
+.gate-media {
+    background: #f5efe6;
+    min-height: 440px;
+    position: relative;
+}
+.gate-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
 
-/* gate (first screen) */
-.gate {
-    position: relative; z-index: 1; text-align: center;
-    max-width: 640px; margin: 7vh auto 0; padding: 56px 34px 44px;
-    border-radius: 34px;
-    background: linear-gradient(160deg, rgba(255,255,255,.9), rgba(255,233,240,.92));
-    border: 1px solid #f1cddb;
-    box-shadow: 0 24px 70px rgba(209, 51, 74, .18);
+/* Hero Split */
+.hero-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    align-items: stretch;
+    margin-bottom: 24px;
 }
-.gate .seal {
-    font-size: 108px; line-height: 1; margin: 0 auto 14px; width: fit-content;
-    background: linear-gradient(145deg, #ff6b7d 0%, #e0102d 50%, #99001a 100%);
-    -webkit-background-clip: text; background-clip: text;
-    -webkit-text-fill-color: transparent;
-    filter: drop-shadow(0 12px 18px rgba(200, 16, 46, .45));
-    animation: heartbeat 1.7s ease-in-out infinite;
+.hero-card {
+    background: #fffdf9;
+    border: 1px solid #e8ddd1;
+    border-radius: 18px;
+    padding: 44px 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
 }
-@keyframes heartbeat {
-    0%, 100% { transform: scale(1); }
-    14% { transform: scale(1.16); }
-    28% { transform: scale(1); }
-    42% { transform: scale(1.11); }
-    70% { transform: scale(1); }
+.hero-kicker {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #664d53;
+    margin: 0;
 }
-@keyframes beat { 0%,100% { transform: scale(1); } 50% { transform: scale(1.09); } }
-.gate h1 { font-size: clamp(28px, 5vw, 40px); margin: 0 0 18px; line-height: 1.2; }
-.gate p { font-family: 'Playfair Display', serif; font-style: italic; font-size: 18px; line-height: 1.9; color: #7a5568; margin: 0; }
-.gate .l { display: block; opacity: 0; animation: lineIn 1.1s ease forwards; }
-.gate .l:nth-child(1) { animation-delay: .6s; }
-.gate .l:nth-child(2) { animation-delay: 1.9s; }
-.gate .l:nth-child(3) { animation-delay: 3.4s; }
-.gate .l:nth-child(4) { animation-delay: 4.7s; }
-@keyframes lineIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.hero-card h1 {
+    font-size: clamp(36px, 4.4vw, 54px) !important;
+    line-height: 1.08 !important;
+    margin: 18px 0 16px !important;
+}
+.hero-lead {
+    color: #664d53;
+    font-size: 16px;
+    line-height: 1.7;
+    margin: 0;
+}
+.hero-foot {
+    margin-top: 28px;
+    padding-top: 18px;
+    border-top: 1px solid #efe5da;
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 16px;
+    color: #b8233c;
+}
+.hero-photo {
+    border-radius: 18px;
+    border: 1px solid #e8ddd1;
+    overflow: hidden;
+    background: #f5efe6;
+    min-height: 330px;
+}
+.hero-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
 
-/* cards */
-.soft-card {
-    position: relative; z-index: 1;
-    background: rgba(255,255,255,.8); border: 1px solid #f3d6e1;
-    border-radius: 24px; padding: 26px 28px;
-    box-shadow: 0 10px 30px rgba(120, 60, 85, .07);
-    color: #6b4b5c; line-height: 1.75;
+/* Editorial Section Header */
+.section-kicker {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #664d53;
+    margin: 0 0 6px;
 }
-.soft-card h3 { margin-top: 0; }
+.keepsake-box {
+    max-width: 720px;
+    margin: 40px auto 28px;
+    text-align: center;
+    padding: 12px 16px;
+}
+.keepsake-box p {
+    color: #664d53;
+    font-size: 16px;
+    line-height: 1.75;
+    margin: 14px 0 0;
+}
+.keepsake-sign {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 20px !important;
+    color: #b8233c !important;
+}
 
-/* buttons */
+/* Buttons */
 .stButton > button {
-    border-radius: 999px; border: 1px solid #ecc3d3; background: #fff;
-    color: #a8263f; font-weight: 600; padding: .55rem 1.4rem;
-    transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+    border-radius: 10px;
+    border: 1px solid #dfd0c0;
+    background: #fffdf9;
+    color: #2b181e;
+    font-weight: 500;
+    padding: 0.55rem 1.35rem;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
 }
 .stButton > button:hover {
-    transform: translateY(-2px); border-color: #d1334a; color: #d1334a;
-    box-shadow: 0 8px 20px rgba(209, 51, 74, .2);
+    background: #f5efe6;
+    border-color: #b8233c;
+    color: #b8233c;
+    transform: translateY(-1px);
 }
 .stButton > button[kind="primary"], button[data-testid="stBaseButton-primary"] {
-    background: linear-gradient(135deg, #e04a62, #b3203a); color: #fff; border: none;
-    box-shadow: 0 10px 26px rgba(179, 32, 58, .35);
+    background: #b8233c;
+    color: #ffffff;
+    border: 1px solid #9b1b31;
 }
-.stButton > button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover { color: #fff; }
+.stButton > button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover {
+    background: #9b1b31;
+    color: #ffffff;
+}
 
-/* tabs */
-.stTabs [data-baseweb="tab-list"] { gap: 8px; justify-content: center; border-bottom: none; }
+/* Tabs */
+.stTabs [data-baseweb="tab-list"] {
+    gap: 24px;
+    justify-content: center;
+    border-bottom: 1px solid #e8ddd1;
+    padding-bottom: 2px;
+    margin-bottom: 24px;
+}
 .stTabs [data-baseweb="tab"] {
-    background: rgba(255,255,255,.7); border: 1px solid #f0d3df;
-    border-radius: 999px; padding: 8px 22px; color: #8a6377;
+    background: transparent;
+    border: none;
+    padding: 10px 6px;
+    color: #664d53;
+    font-weight: 500;
+    font-size: 15px;
 }
-.stTabs [aria-selected="true"] { background: #d1334a !important; color: #fff !important; border-color: #d1334a; }
-.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
+.stTabs [aria-selected="true"] {
+    color: #b8233c !important;
+    border-bottom: 2px solid #b8233c !important;
+}
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] {
+    display: none;
+}
 
-/* chat */
+/* Chat */
 div[data-testid="stChatMessage"] {
-    background: rgba(255,255,255,.85); border: 1px solid #f3d6e1;
-    border-radius: 20px; padding: 14px; margin-bottom: 10px;
+    background: #fffdf9;
+    border: 1px solid #e8ddd1;
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
 }
-.chat-head { text-align: center; margin-bottom: 18px; }
-.chat-head .bear { font-size: 52px; animation: beat 2.4s ease-in-out infinite; display: inline-block; }
-.chat-head h3 { margin: 6px 0 4px; }
-.chat-head p { color: #8a6377; margin: 0; }
 
-.counter-note { text-align: center; color: #8a6377; margin: 0 0 6px; }
+@media (max-width: 820px) {
+    .gate-grid, .hero-grid {
+        grid-template-columns: 1fr;
+    }
+    .gate-copy, .hero-card {
+        padding: 28px 24px;
+    }
+    .gate-media {
+        min-height: 260px;
+    }
+}
 
 @media (prefers-reduced-motion: reduce) {
-    .fh, .hero h1, .gate .seal, .chat-head .bear { animation: none; }
-    .flower { display: none; }
-    .gate .l { opacity: 1; animation: none; }
+    .petal { display: none; }
+    .gate-poem p { opacity: 1; animation: none; }
 }
 </style>
-"""
-    + f'<div aria-hidden="true">{HEARTS}</div>',
+""",
     unsafe_allow_html=True,
 )
 
 
 # ==================================================
-# PHOTOS (JPG / PNG / WEBP + pages from PDFs)
+# HOME WIDGETS
 # ==================================================
 
-import json
+def show_countdown():
+    target = BIRTHDAY.isoformat()
+    components.html(
+        f"""
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Playfair+Display:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0;
+    background: transparent;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    color: #2b181e;
+  }}
+  .strip {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 22px 28px;
+    border-radius: 16px;
+    background: #fffdf9;
+    border: 1px solid #e8ddd1;
+  }}
+  .kicker {{
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #664d53;
+    margin: 0;
+  }}
+  .heading {{
+    font-family: 'Playfair Display', serif;
+    font-size: 21px;
+    font-weight: 500;
+    margin: 4px 0 0;
+    color: #2b181e;
+  }}
+  .units {{
+    display: grid;
+    grid-template-columns: repeat(4, minmax(76px, 1fr));
+    gap: 12px;
+  }}
+  .box {{
+    background: #fbf8f3;
+    border: 1px solid #efe5da;
+    border-radius: 10px;
+    padding: 12px 10px;
+    text-align: center;
+  }}
+  .num {{
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 28px;
+    font-weight: 500;
+    color: #b8233c;
+    line-height: 1.1;
+  }}
+  .lab {{
+    font-size: 12px;
+    color: #664d53;
+    margin-top: 4px;
+  }}
+  .celebrate {{
+    width: 100%;
+    text-align: center;
+    padding: 10px 0;
+  }}
+  .celebrate h2 {{
+    font-family: 'Playfair Display', serif;
+    font-size: 30px;
+    color: #b8233c;
+    margin: 0 0 6px;
+  }}
+  .celebrate p {{
+    margin: 0;
+    font-size: 14px;
+    color: #664d53;
+  }}
+  @media (max-width: 640px) {{
+    .strip {{ padding: 18px; }}
+    .units {{ width: 100%; grid-template-columns: repeat(4, 1fr); gap: 8px; }}
+    .num {{ font-size: 22px; }}
+  }}
+</style>
+</head>
+<body>
+  <div class="strip" id="strip">
+    <div>
+      <p class="kicker">Countdown to December 23, 2026</p>
+      <p class="heading">Until your birthday arrives</p>
+    </div>
+    <div class="units">
+      <div class="box"><div class="num" id="d">0</div><div class="lab">Days</div></div>
+      <div class="box"><div class="num" id="h">00</div><div class="lab">Hours</div></div>
+      <div class="box"><div class="num" id="m">00</div><div class="lab">Minutes</div></div>
+      <div class="box"><div class="num" id="s">00</div><div class="lab">Seconds</div></div>
+    </div>
+  </div>
+  <script>
+    const target = new Date("{target}T00:00:00");
+    const pad = n => String(n).padStart(2, "0");
+    function tick() {{
+      const diff = target - new Date();
+      if (diff <= 0) {{
+        document.getElementById("strip").innerHTML =
+          '<div class="celebrate"><h2>Happy Birthday, {html.escape(HER_NAME)}</h2><p>Wishing you a year filled with sunlit mornings, roses, and quiet joy.</p></div>';
+        return;
+      }}
+      document.getElementById("d").textContent = Math.floor(diff / 864e5);
+      document.getElementById("h").textContent = pad(Math.floor(diff / 36e5) % 24);
+      document.getElementById("m").textContent = pad(Math.floor(diff / 6e4) % 60);
+      document.getElementById("s").textContent = pad(Math.floor(diff / 1e3) % 60);
+    }}
+    tick();
+    setInterval(tick, 1000);
+  </script>
+</body>
+</html>
+""",
+        height=135,
+    )
 
-def build_gallery_html(photos, stamps=None):
-    """Create a romantic, two-page scrapbook using every available photo."""
 
+def show_reasons():
+    cards_html = []
+    for idx, (title, text) in enumerate(REASONS):
+        is_rose = idx % 2 == 0
+        front_cls = "front rose" if is_rose else "front sunflower"
+        note_type = "Rose Note" if is_rose else "Sunflower Note"
+        bar_color = "#b8233c" if is_rose else "#d98a16"
+        cards_html.append(
+            f'<div class="flip" tabindex="0" onclick="this.classList.toggle(\'on\')" '
+            f'onkeydown="if(event.key===\'Enter\'||event.key===\' \'){{event.preventDefault();this.classList.toggle(\'on\')}}" '
+            f'role="button" aria-label="{html.escape(title)}">'
+            f'<div class="in">'
+            f'<div class="f {front_cls}">'
+            f'<div class="meta"><span>0{idx + 1}</span><span>{note_type}</span></div>'
+            f'<div><div class="title">{html.escape(title)}</div><div class="hint">Tap to turn card</div></div>'
+            f'</div>'
+            f'<div class="f back">'
+            f'<div class="meta-back"><span>{html.escape(title)}</span><span>Tap to close</span></div>'
+            f'<div class="quote">“{html.escape(text)}”</div>'
+            f'<div class="bar" style="background:{bar_color}"></div>'
+            f'</div>'
+            f'</div></div>'
+        )
+
+    rows = (len(REASONS) + 2) // 3
+    components.html(
+        """
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 6px 2px 14px; background: transparent; font-family: 'Plus Jakarta Sans', sans-serif; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .flip { height: 190px; perspective: 1000px; cursor: pointer; outline: none; border-radius: 14px; }
+  .flip:focus-visible { outline: 2px solid #b8233c; outline-offset: 4px; }
+  .in { position: relative; width: 100%; height: 100%; transition: transform .55s cubic-bezier(.16,1,.3,1); transform-style: preserve-3d; }
+  .flip.on .in { transform: rotateY(180deg); }
+  .f {
+    position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden;
+    padding: 22px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .front { color: #ffffff; }
+  .front.rose { background: #b8233c; border: 1px solid #9b1b31; }
+  .front.sunflower { background: #d98a16; border: 1px solid #c2790f; }
+  .meta { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.9; }
+  .title { font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 600; }
+  .hint { font-size: 12px; opacity: 0.85; margin-top: 6px; }
+  .back {
+    background: #fffdf9; color: #2b181e; border: 1px solid #e8ddd1;
+    transform: rotateY(180deg); box-shadow: 0 8px 24px rgba(68,32,40,0.06);
+  }
+  .meta-back { display: flex; justify-content: space-between; font-size: 12px; color: #664d53; }
+  .meta-back span:first-child { font-weight: 600; color: #2b181e; }
+  .quote { font-family: 'Playfair Display', serif; font-style: italic; font-size: 17px; line-height: 1.5; color: #2b181e; }
+  .bar { width: 38px; height: 2px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .grid { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .in { transition: none; } }
+</style>
+</head>
+<body>
+  <div class="grid">""" + "".join(cards_html) + """</div>
+</body>
+</html>
+""",
+        height=rows * 212 + 24,
+    )
+
+
+def show_letter():
+    paragraphs = "".join(
+        f'<p style="animation-delay:{0.15 + i * 0.35}s">{html.escape(line)}</p>'
+        for i, line in enumerate(LETTER)
+    )
+    components.html(
+        f"""
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; padding: 8px 4px 20px; background: transparent; }}
+  .paper {{
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 44px 48px;
+    border-radius: 14px;
+    border: 1px solid #e5d6c6;
+    background-color: #fffdf9;
+    background-image: repeating-linear-gradient(to bottom, transparent 0 35px, #efe4d8 35px 36px);
+    box-shadow: 0 18px 45px rgba(68, 32, 40, 0.08);
+  }}
+  .header {{
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 12px;
+    color: #664d53;
+    border-bottom: 1px solid #efe4d8;
+    padding-bottom: 14px;
+    margin-bottom: 28px;
+  }}
+  p {{
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 21px;
+    line-height: 36px;
+    color: #3a2027;
+    margin: 0 0 36px;
+    opacity: 0;
+    animation: reveal 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }}
+  p:last-child {{ margin-bottom: 0; }}
+  @keyframes reveal {{
+    from {{ opacity: 0; transform: translate3d(0, 8px, 0); }}
+    to   {{ opacity: 1; transform: translate3d(0, 0, 0); }}
+  }}
+  @media (max-width: 580px) {{
+    .paper {{ padding: 28px 22px; }}
+    p {{ font-size: 18px; }}
+  }}
+  @media (prefers-reduced-motion: reduce) {{
+    p {{ opacity: 1; animation: none; }}
+  }}
+</style>
+</head>
+<body>
+  <article class="paper">
+    <div class="header">Personal Stationery · Written for {html.escape(HER_NAME)}</div>
+    {paragraphs}
+  </article>
+</body>
+</html>
+""",
+        height=len(LETTER) * 105 + 140,
+        scrolling=True,
+    )
+
+
+# ==================================================
+# MEMORIES: TWO-PAGE SCRAPBOOK + LIGHTBOX
+# ==================================================
+
+def build_gallery_html(photos: tuple[str, ...]) -> str:
     default_notes = [
-        "Some moments are too beautiful to be forgotten. ♡",
+        "Some moments are too beautiful to be forgotten.",
         "A little memory, a lifetime of smiles.",
         "If happiness had a photograph, it would look like this.",
         "I wish we could pause time right here.",
         "One of my favourite pages in our story.",
         "The smallest moments often become the biggest memories.",
-        "A picture full of feelings words cannot explain.",
-        "Every memory with you deserves a special place.",
-        "This moment will always have a little piece of my heart.",
-        "And somehow, every chapter gets more beautiful.",
-        "A day worth remembering, a smile worth keeping.",
-        "Our story looks beautiful from every angle. ♡",
     ]
 
-    # Convert every photo into an individual scrapbook entry.
     photo_items = []
-
-    for index, photo_path in enumerate(photos):
-        try:
-            path = Path(photo_path)
-
-            with open(path, "rb") as file:
-                encoded = base64.b64encode(file.read()).decode("utf-8")
-
-            extension = path.suffix.lower()
-            mime = "image/png" if extension == ".png" else "image/webp" if extension == ".webp" else "image/jpeg"
-
-            # Use your custom caption if you have added one.
-            custom_note = CAPTIONS.get(path.name, "").strip()
-
-            note = custom_note or default_notes[index % len(default_notes)]
-
-            photo_items.append({
-                "image": f"data:{mime};base64,{encoded}",
-                "note": note,
-                "name": path.stem.replace("_", " ").replace("-", " ").title()
-            })
-
-        except Exception:
+    for idx, photo_str in enumerate(photos):
+        path = Path(photo_str)
+        data_uri = image_to_data_uri(path)
+        if not data_uri:
             continue
+        note = CAPTIONS.get(path.name, "").strip() or default_notes[idx % len(default_notes)]
+        title = path.stem.replace("_", " ").replace("-", " ").title()
+        photo_items.append({
+            "image": data_uri,
+            "note": note,
+            "name": title,
+        })
 
     if not photo_items:
         return """
-        <div style="padding:60px;text-align:center;background:#fffaf4;color:#641c25;">
-            <h2>Your memory diary is waiting ♡</h2>
-            <p>Add photos or PDFs to your assets folders.</p>
+        <div style="padding:60px;text-align:center;background:#fffaf2;color:#2b181e;font-family:Georgia,serif;border-radius:16px;">
+            <h2>Your memory diary is waiting</h2>
+            <p style="color:#664d53;">Upload a photo above or add files to assets/photos.</p>
         </div>
         """
 
-    # Each diary page holds up to two photos.
     diary_pages = []
-
     for i in range(0, len(photo_items), 2):
         page_items = photo_items[i:i + 2]
         cards = ""
-
         for item in page_items:
             safe_note = html.escape(item["note"])
             safe_name = html.escape(item["name"])
-
             cards += f"""
-            <div class="memory-card">
+            <div class="memory-card" onclick="openLightbox(this)" data-src="{item['image']}" data-title="{safe_name}" data-note="{safe_note}">
                 <div class="tape"></div>
                 <div class="photo-frame">
                     <img src="{item['image']}" alt="{safe_name}">
@@ -359,23 +852,21 @@ def build_gallery_html(photos, stamps=None):
 
         diary_pages.append(f"""
         <div class="paper-page">
-            <div class="page-decoration">♡ &nbsp; ♡ &nbsp; ♡</div>
-            <div class="page-heading">Little moments</div>
+            <div class="page-kicker">LITTLE MOMENTS</div>
             <div class="photo-layout">{cards}</div>
             <div class="page-footer">Pages of us · {len(diary_pages) + 1}</div>
         </div>
         """)
 
-    # Make sure there are an even number of pages.
     if len(diary_pages) % 2 != 0:
-        diary_pages.append("""
+        diary_pages.append(f"""
         <div class="paper-page ending-page">
-            <div class="ending-heart">♡</div>
-            <div class="ending-title">To be continued...</div>
+            <div class="page-kicker">TO BE CONTINUED</div>
+            <div class="ending-title">Forever a favourite chapter</div>
             <div class="ending-note">
                 Because the best stories are never really finished.
             </div>
-            <div class="page-footer">Forever a favourite chapter</div>
+            <div class="page-footer">Pages of us · {len(diary_pages) + 1}</div>
         </div>
         """)
 
@@ -386,169 +877,132 @@ def build_gallery_html(photos, stamps=None):
     <html>
     <head>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Playfair+Display:ital,wght@0,500;0,600;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500&display=swap" rel="stylesheet">
     <style>
     * { box-sizing: border-box; }
-
     body {
         margin: 0;
-        padding: 20px 8px;
-        background: #4b050b;
-        font-family: Georgia, serif;
-        color: #5b1720;
+        padding: 24px 16px;
+        background: #3d171d;
+        border-radius: 16px;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        color: #2b181e;
     }
-
-    .scrapbook-heading {
-        text-align: center;
-        color: #f8e8d9;
-        margin-bottom: 22px;
-    }
-
-    .scrapbook-heading h2 {
-        font-family: Georgia, serif;
-        font-size: 30px;
-        font-weight: normal;
-        font-style: italic;
-        margin: 0 0 7px;
-    }
-
-    .scrapbook-heading p {
-        font-size: 12px;
-        letter-spacing: 3px;
-        color: #e5bdad;
-        margin: 0;
-    }
-
     .book-area {
         width: 100%;
-        max-width: 1050px;
+        max-width: 1040px;
         margin: auto;
         perspective: 1800px;
     }
-
     .book {
         position: relative;
         display: flex;
         width: 100%;
-        min-height: 610px;
-        border-radius: 7px;
-        box-shadow: 0 20px 55px rgba(0,0,0,.4);
+        min-height: 540px;
+        border-radius: 12px;
+        box-shadow: 0 22px 55px rgba(0, 0, 0, 0.35);
         transform-style: preserve-3d;
     }
-
     .paper-page {
         position: relative;
         width: 50%;
-        min-height: 610px;
-        padding: 27px 22px;
+        min-height: 540px;
+        padding: 28px 24px 44px;
         overflow: hidden;
-        background:
-            radial-gradient(#e7d8c8 0.6px, transparent 0.6px),
-            #fffaf1;
-        background-size: 9px 9px;
-        border: 1px solid #e5d5c5;
+        background-color: #fffaf2;
+        background-image: radial-gradient(#dfd0c0 0.75px, transparent 0.75px);
+        background-size: 12px 12px;
+        border: 1px solid #dfd0c0;
     }
-
     .paper-page:first-child {
-        border-radius: 7px 0 0 7px;
-        box-shadow: inset -12px 0 20px rgba(75,5,11,.08);
+        border-radius: 12px 0 0 12px;
+        box-shadow: inset -12px 0 20px rgba(68, 32, 40, 0.07);
     }
-
     .paper-page:last-child {
-        border-radius: 0 7px 7px 0;
-        box-shadow: inset 12px 0 20px rgba(75,5,11,.08);
+        border-radius: 0 12px 12px 0;
+        box-shadow: inset 12px 0 20px rgba(68, 32, 40, 0.07);
     }
-
-    .page-decoration {
+    .page-kicker {
         text-align: center;
-        font-size: 13px;
-        color: #8a2935;
-        letter-spacing: 7px;
-        margin-bottom: 12px;
+        font-size: 11px;
+        letter-spacing: 0.22em;
+        color: #664d53;
+        margin-bottom: 24px;
     }
-
-    .page-heading {
-        text-align: center;
-        font-size: 25px;
-        font-style: italic;
-        color: #651c27;
-        margin: 5px 0 23px;
-    }
-
     .photo-layout {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         align-items: start;
-        gap: 17px 12px;
+        gap: 18px 14px;
     }
-
     .memory-card {
         position: relative;
-        padding: 8px 8px 12px;
-        background: #fff;
-        box-shadow: 0 4px 12px rgba(55,20,20,.17);
-        transform: rotate(-2deg);
+        padding: 10px 10px 14px;
+        background: #ffffff;
+        border: 1px solid #efe5da;
+        box-shadow: 0 6px 18px rgba(43, 24, 30, 0.12);
+        transform: rotate(-1.5deg);
         text-align: center;
+        cursor: pointer;
+        transition: transform 0.2s ease;
     }
-
+    .memory-card:hover {
+        transform: scale(1.02) rotate(0deg);
+    }
     .memory-card:nth-child(even) {
-        transform: rotate(2deg);
+        transform: rotate(1.5deg);
         margin-top: 18px;
     }
-
+    .memory-card:nth-child(even):hover {
+        transform: scale(1.02) rotate(0deg);
+    }
     .tape {
         position: absolute;
         top: -9px;
-        left: 35%;
-        width: 30%;
-        height: 19px;
-        background: rgba(185,139,121,.45);
-        transform: rotate(-4deg);
+        left: 34%;
+        width: 32%;
+        height: 17px;
+        background: rgba(214, 193, 169, 0.72);
+        transform: rotate(-3deg);
         z-index: 2;
     }
-
     .photo-frame {
         width: 100%;
-        height: 185px;
-        background: #eee4dc;
+        aspect-ratio: 4 / 3;
+        background: #f5efe6;
         overflow: hidden;
     }
-
     .photo-frame img {
         width: 100%;
         height: 100%;
         object-fit: cover;
         display: block;
     }
-
     .memory-note {
         margin-top: 12px;
-        color: #67202b;
-        font-family: "Segoe Print", "Comic Sans MS", cursive;
-        font-size: 12px;
-        line-height: 1.6;
+        color: #2b181e;
+        font-family: 'Playfair Display', serif;
+        font-size: 13px;
+        line-height: 1.5;
         font-style: italic;
         overflow-wrap: anywhere;
     }
-
     .memory-name {
-        color: #a27a70;
-        font-size: 9px;
-        margin-top: 8px;
-        letter-spacing: 1px;
+        color: #664d53;
+        font-size: 10px;
+        margin-top: 6px;
+        letter-spacing: 0.06em;
     }
-
     .page-footer {
         position: absolute;
-        bottom: 12px;
+        bottom: 14px;
         left: 0;
         right: 0;
         text-align: center;
-        color: #ad8c80;
-        font-size: 10px;
+        color: #8a7068;
+        font-size: 11px;
         font-style: italic;
     }
-
     .ending-page {
         display: flex;
         flex-direction: column;
@@ -556,140 +1010,120 @@ def build_gallery_html(photos, stamps=None):
         align-items: center;
         text-align: center;
     }
-
-    .ending-heart {
-        font-size: 75px;
-        color: #8c2937;
-    }
-
     .ending-title {
-        font-size: 29px;
+        font-family: 'Playfair Display', serif;
+        font-size: 28px;
         font-style: italic;
-        margin: 15px;
+        margin: 10px 0 14px;
+        color: #2b181e;
     }
-
     .ending-note {
         font-size: 14px;
-        line-height: 1.8;
-        max-width: 230px;
-        color: #906a66;
-        font-style: italic;
+        line-height: 1.75;
+        max-width: 240px;
+        color: #664d53;
     }
-
-    /* Animated turning page */
     .turning-page {
         position: absolute;
         top: 0;
         width: 50%;
         height: 100%;
-        min-height: 610px;
+        min-height: 540px;
         z-index: 5;
         overflow: hidden;
-        background: #fffaf1;
+        background: #fffaf2;
         backface-visibility: hidden;
         transform-style: preserve-3d;
         display: none;
     }
-
-    .turning-page.forward {
-        right: 0;
-        transform-origin: left center;
-    }
-
-    .turning-page.backward {
-        left: 0;
-        transform-origin: right center;
-    }
-
-    .turning-page.active {
-        display: block;
-        transition: transform .75s ease-in-out;
-    }
-
-    .turning-page.forward.flip {
-        transform: rotateY(-180deg);
-    }
-
-    .turning-page.backward.flip {
-        transform: rotateY(180deg);
-    }
-
+    .turning-page.forward { right: 0; transform-origin: left center; }
+    .turning-page.backward { left: 0; transform-origin: right center; }
+    .turning-page.active { display: block; transition: transform .7s ease-in-out; }
+    .turning-page.forward.flip { transform: rotateY(-180deg); }
+    .turning-page.backward.flip { transform: rotateY(180deg); }
     .book-controls {
         display: flex;
         justify-content: center;
         align-items: center;
-        gap: 20px;
-        margin: 23px 0 8px;
+        gap: 18px;
+        margin: 22px 0 4px;
     }
-
     .book-controls button {
-        background: #f8e8d9;
-        color: #641c25;
-        border: 1px solid #d7b4a5;
-        border-radius: 30px;
-        padding: 11px 23px;
-        font-family: Georgia, serif;
-        font-size: 14px;
+        background: #522129;
+        color: #fbf8f3;
+        border: 1px solid #6e3a42;
+        border-radius: 8px;
+        padding: 10px 20px;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: 13px;
+        font-weight: 500;
         cursor: pointer;
-        transition: .2s;
+        transition: background .15s ease;
     }
-
-    .book-controls button:hover {
-        background: white;
-        transform: translateY(-2px);
-    }
-
-    .book-controls button:disabled {
-        opacity: .35;
-        cursor: not-allowed;
-        transform: none;
-    }
-
+    .book-controls button:hover { background: #662a34; }
+    .book-controls button:disabled { opacity: .4; cursor: not-allowed; }
     #page-count {
-        color: #f4dfd0;
+        color: #e8ddd1;
+        font-family: 'JetBrains Mono', monospace;
         font-size: 12px;
-        min-width: 70px;
+        min-width: 110px;
         text-align: center;
     }
-
-    @media(max-width: 650px) {
-        body { padding: 12px 5px; }
-
-        .book { min-height: 470px; }
-
-        .paper-page {
-            min-height: 470px;
-            padding: 18px 9px;
-        }
-
-        .page-heading { font-size: 17px; margin-bottom: 16px; }
-
-        .photo-layout { grid-template-columns: 1fr; gap: 12px; }
-
-        .photo-frame { height: 125px; }
-
-        .memory-card { padding: 5px 5px 8px; }
-
-        .memory-note { font-size: 10px; margin-top: 7px; }
-
-        .memory-name { font-size: 8px; }
-
-        .turning-page { min-height: 470px; }
-
-        .book-controls { gap: 9px; }
-
-        .book-controls button { padding: 10px 14px; }
+    /* Lightbox */
+    .lightbox {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: rgba(28, 14, 18, 0.88);
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+    }
+    .lightbox.open { display: flex; }
+    .lb-card {
+        position: relative;
+        max-width: 720px;
+        width: 100%;
+        background: #fffdf9;
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid #e8ddd1;
+    }
+    .lb-card img {
+        width: 100%;
+        max-height: 68vh;
+        object-fit: contain;
+        background: #f5efe6;
+        display: block;
+    }
+    .lb-caption { padding: 18px 22px; text-align: center; }
+    .lb-caption h4 { font-family: 'Playfair Display', serif; margin: 0 0 6px; font-size: 20px; color: #2b181e; }
+    .lb-caption p { font-family: 'Playfair Display', serif; font-style: italic; margin: 0; font-size: 15px; color: #664d53; }
+    .lb-close {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        background: rgba(43, 24, 30, 0.82);
+        color: #fff;
+        border: none;
+        border-radius: 999px;
+        width: 34px;
+        height: 34px;
+        font-size: 18px;
+        cursor: pointer;
+    }
+    @media (max-width: 680px) {
+        .book { flex-direction: column; min-height: auto; }
+        .paper-page { width: 100%; min-height: 400px; }
+        .paper-page:first-child { border-radius: 12px 12px 0 0; }
+        .paper-page:last-child { border-radius: 0 0 12px 12px; }
+        .photo-layout { grid-template-columns: 1fr; }
+        .turning-page { display: none !important; }
     }
     </style>
     </head>
-
     <body>
-
-    <div class="scrapbook-heading">
-        <h2>Pages of Us ♡</h2>
-        <p>A LITTLE BOOK OF OUR MEMORIES</p>
-    </div>
-
     <div class="book-area">
         <div class="book" id="book">
             <div id="left-page" class="paper-page"></div>
@@ -697,19 +1131,27 @@ def build_gallery_html(photos, stamps=None):
             <div id="turning-page" class="turning-page"></div>
         </div>
     </div>
-
     <div class="book-controls">
         <button id="previous">← Previous</button>
         <span id="page-count"></span>
         <button id="next">Next →</button>
     </div>
 
+    <div class="lightbox" id="lightbox" onclick="closeLightbox()">
+        <div class="lb-card" onclick="event.stopPropagation()">
+            <button class="lb-close" onclick="closeLightbox()" aria-label="Close">×</button>
+            <img id="lb-img" src="" alt="">
+            <div class="lb-caption">
+                <h4 id="lb-title"></h4>
+                <p id="lb-note"></p>
+            </div>
+        </div>
+    </div>
+
     <script>
     const pages = __PAGES__;
-
     let spread = 0;
     let busy = false;
-
     const left = document.getElementById("left-page");
     const right = document.getElementById("right-page");
     const leaf = document.getElementById("turning-page");
@@ -717,40 +1159,36 @@ def build_gallery_html(photos, stamps=None):
     function renderSpread() {
         left.innerHTML = pages[spread * 2] || "";
         right.innerHTML = pages[spread * 2 + 1] || "";
-
-        document.getElementById("page-count").textContent =
-            `Spread ${spread + 1} of ${Math.ceil(pages.length / 2)}`;
-
+        const total = Math.max(1, Math.ceil(pages.length / 2));
+        document.getElementById("page-count").textContent = `Spread ${spread + 1} of ${total}`;
         document.getElementById("previous").disabled = spread === 0;
-        document.getElementById("next").disabled =
-            spread >= Math.ceil(pages.length / 2) - 1;
+        document.getElementById("next").disabled = spread >= total - 1;
     }
 
     function flip(direction) {
         if (busy) return;
-
         const total = Math.ceil(pages.length / 2);
         const nextSpread = spread + direction;
-
         if (nextSpread < 0 || nextSpread >= total) return;
 
+        if (window.innerWidth <= 680) {
+            spread = nextSpread;
+            renderSpread();
+            return;
+        }
+
         busy = true;
-
         leaf.className = "turning-page";
-
         if (direction === 1) {
             leaf.classList.add("forward");
             leaf.innerHTML = right.innerHTML;
-            leaf.style.transform = "rotateY(0deg)";
         } else {
             leaf.classList.add("backward");
             leaf.innerHTML = left.innerHTML;
-            leaf.style.transform = "rotateY(0deg)";
         }
-
+        leaf.style.transform = "rotateY(0deg)";
         leaf.style.display = "block";
         void leaf.offsetWidth;
-
         leaf.classList.add("active");
         void leaf.offsetWidth;
         leaf.classList.add("flip");
@@ -758,195 +1196,89 @@ def build_gallery_html(photos, stamps=None):
         setTimeout(() => {
             spread = nextSpread;
             renderSpread();
-
             leaf.className = "turning-page";
             leaf.innerHTML = "";
             leaf.style.display = "none";
             leaf.style.transform = "";
-
             busy = false;
-        }, 780);
+        }, 720);
+    }
+
+    function openLightbox(el) {
+        document.getElementById("lb-img").src = el.dataset.src;
+        document.getElementById("lb-img").alt = el.dataset.title;
+        document.getElementById("lb-title").textContent = el.dataset.title;
+        document.getElementById("lb-note").textContent = el.dataset.note;
+        document.getElementById("lightbox").classList.add("open");
+    }
+
+    function closeLightbox() {
+        document.getElementById("lightbox").classList.remove("open");
     }
 
     document.getElementById("next").addEventListener("click", () => flip(1));
     document.getElementById("previous").addEventListener("click", () => flip(-1));
 
     document.addEventListener("keydown", event => {
+        if (event.key === "Escape") closeLightbox();
         if (event.key === "ArrowRight") flip(1);
         if (event.key === "ArrowLeft") flip(-1);
     });
 
     let touchStart = 0;
-
     document.getElementById("book").addEventListener("touchstart", event => {
         touchStart = event.changedTouches[0].screenX;
-    }, {passive:true});
-
+    }, {passive: true});
     document.getElementById("book").addEventListener("touchend", event => {
-        const difference = event.changedTouches[0].screenX - touchStart;
-
-        if (difference < -45) flip(1);
-        if (difference > 45) flip(-1);
-    }, {passive:true});
+        const diff = event.changedTouches[0].screenX - touchStart;
+        if (diff < -45) flip(1);
+        if (diff > 45) flip(-1);
+    }, {passive: true});
 
     renderSpread();
     </script>
-
     </body>
     </html>
     """
-
     return template.replace("__PAGES__", pages_json)
 
 
 def show_memories():
-    st.markdown("## A little book of us ♡")
-    st.caption("Turn the pages slowly. Some memories deserve to be revisited. 💗")
+    st.markdown('<p class="section-kicker">A Little Book of Us</p>', unsafe_allow_html=True)
+    st.markdown("## Pages of Us")
+    st.caption("Turn the pages slowly, tap any photograph to enlarge it, or add your own memories below.")
 
-    # This function already collects photos and extracted PDF pages.
-    photos = get_all_photos()
-
-    if not photos:
-        st.info(
-            "Your diary is waiting for memories. "
-            "Add photos to assets/photos or PDFs to assets/pdfs."
+    with st.expander("Add a photo memory to assets/photos"):
+        uploaded = st.file_uploader(
+            "Choose a photo (JPG, PNG, or WEBP)",
+            type=["jpg", "jpeg", "png", "webp"],
+            key="nabu_memory_uploader",
         )
-        return
+        custom_caption = st.text_input(
+            "Caption for this memory (optional)",
+            key="nabu_memory_caption",
+            placeholder="Write a short memory about this day...",
+        )
+        if uploaded is not None and st.button("Save Photo to Book", type="primary"):
+            safe_name = Path(uploaded.name).name
+            dest = PHOTO_DIR / safe_name
+            dest.write_bytes(uploaded.getbuffer())
+            if custom_caption.strip():
+                CAPTIONS[safe_name] = custom_caption.strip()
+            st.success(f"Added {safe_name} to your memory book.")
+            st.rerun()
 
-    stamps = tuple(
-        (str(p), Path(p).stat().st_mtime_ns)
-        for p in photos
-    )
-
-    diary = build_gallery_html(tuple(photos), stamps)
-
-    components.html(
-        diary,
-        height=790,
-        scrolling=True
-    )
-
-
-
-# ==================================================
-# HOME-TAB WIDGETS
-# ==================================================
-
-
-def show_countdown():
-    target = BIRTHDAY.isoformat()
-    components.html(
-        """
-<!DOCTYPE html><html><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=DM+Sans:wght@500&display=swap" rel="stylesheet">
-<style>
-body{margin:0;background:transparent;font-family:'DM Sans',sans-serif;text-align:center}
-.row{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;padding:6px 0}
-.box{min-width:92px;padding:16px 10px 12px;border-radius:22px;background:rgba(255,255,255,.85);
-  border:1px solid #f3d6e1;box-shadow:0 10px 26px rgba(120,60,85,.09)}
-.num{font-family:'Playfair Display',serif;font-size:42px;color:#d1334a;line-height:1}
-.lab{font-size:13px;color:#8a6377;margin-top:8px}
-.msg{font-family:'Playfair Display',serif;font-size:34px;color:#d1334a;padding:18px 0}
-.cap{color:#8a6377;font-size:15px;margin-bottom:10px}
-</style></head><body>
-<div class="cap" id="cap">Until your birthday</div>
-<div class="row" id="row">
-  <div class="box"><div class="num" id="d">0</div><div class="lab">days</div></div>
-  <div class="box"><div class="num" id="h">0</div><div class="lab">hours</div></div>
-  <div class="box"><div class="num" id="m">0</div><div class="lab">minutes</div></div>
-  <div class="box"><div class="num" id="s">0</div><div class="lab">seconds</div></div>
-</div>
-<script>
-const target = new Date("__TARGET__T00:00:00");
-const pad = n => String(n).padStart(2, "0");
-function tick(){
-  const diff = target - new Date();
-  if (diff <= 0){
-    document.getElementById("cap").style.display = "none";
-    document.getElementById("row").innerHTML = '<div class="msg">Happy Birthday, __NAME__! 🎂💗</div>';
-    return;
-  }
-  document.getElementById("d").textContent = Math.floor(diff / 864e5);
-  document.getElementById("h").textContent = pad(Math.floor(diff / 36e5) % 24);
-  document.getElementById("m").textContent = pad(Math.floor(diff / 6e4) % 60);
-  document.getElementById("s").textContent = pad(Math.floor(diff / 1e3) % 60);
-}
-tick(); setInterval(tick, 1000);
-</script></body></html>
-""".replace("__TARGET__", target).replace("__NAME__", html.escape(HER_NAME)),
-        height=165,
-    )
-
-
-def show_reasons():
-    cards = "".join(
-        f'<div class="flip" tabindex="0" onclick="this.classList.toggle(\'on\')" '
-        f"onkeydown=\"if(event.key==='Enter'||event.key===' ')this.classList.toggle('on')\">"
-        f'<div class="in"><div class="f front"><span>{html.escape(title)}</span><small>tap to open</small></div>'
-        f'<div class="f back">{html.escape(text)}</div></div></div>'
-        for title, text in REASONS
-    )
-    components.html(
-        """
-<!DOCTYPE html><html><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
-<style>
-*{box-sizing:border-box}
-body{margin:0;padding:8px 4px 16px;background:transparent;font-family:'DM Sans',sans-serif}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.flip{height:150px;perspective:900px;cursor:pointer;outline:none}
-.in{position:relative;width:100%;height:100%;transition:transform .7s cubic-bezier(.2,.8,.2,1);transform-style:preserve-3d}
-.flip.on .in,.flip:focus-visible .in{transform:rotateY(180deg)}
-.f{position:absolute;inset:0;border-radius:22px;backface-visibility:hidden;display:flex;
-  flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px}
-.front{background:linear-gradient(145deg,#e04a62,#b3203a);color:#fff;box-shadow:0 12px 28px rgba(166,63,95,.32)}
-.front span{font-family:'Playfair Display',serif;font-size:21px}
-.front small{margin-top:10px;opacity:.75;font-size:12px}
-.back{background:#fff;color:#6b4b5c;border:1px solid #f0cfdc;transform:rotateY(180deg);
-  font-size:15px;line-height:1.6;box-shadow:0 12px 28px rgba(120,60,85,.12)}
-@media(max-width:650px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.flip{height:165px}}
-@media(prefers-reduced-motion:reduce){.in{transition:none}}
-</style></head><body><div class="grid">"""
-        + cards
-        + "</div></body></html>",
-        height=((len(REASONS) + 2) // 3) * 170 + 40,
-    )
-
-
-def show_letter():
-    paragraphs = "".join(
-        f'<p style="animation-delay:{0.4 + i * 1.3}s">{html.escape(line)}</p>'
-        for i, line in enumerate(LETTER)
-    )
-    components.html(
-        """
-<!DOCTYPE html><html><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@500;600&display=swap" rel="stylesheet">
-<style>
-body{margin:0;padding:10px 6px 20px;background:transparent}
-.paper{max-width:680px;margin:0 auto;padding:42px 44px;border-radius:10px;
-  background:repeating-linear-gradient(#fffdf8 0 35px,#f6ebe4 35px 36px);
-  box-shadow:0 18px 46px rgba(120,60,85,.2);border:1px solid #efdccf;
-  transform:rotate(-.6deg)}
-p{font-family:'Dancing Script',cursive;font-size:26px;line-height:36px;color:#5b2d43;
-  margin:0 0 36px;opacity:0;animation:in 1.2s ease forwards}
-@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@media(max-width:560px){.paper{padding:28px 22px}p{font-size:23px}}
-@media(prefers-reduced-motion:reduce){p{opacity:1;animation:none}}
-</style></head><body><div class="paper">"""
-        + paragraphs
-        + "</div></body></html>",
-        height=len(LETTER) * 110 + 110,
-        scrolling=True,
-    )
+    photos = get_all_photos()
+    diary_html = build_gallery_html(tuple(str(p) for p in photos))
+    components.html(diary_html, height=670, scrolling=True)
 
 
 # ==================================================
-# CHATBOT
+# CHATBOT (GEMINI API)
 # ==================================================
 
 GREETING = (
-    "Hellooo! 💗 I'm so happy you're here! "
+    "Hellooo! I'm so happy you're here! "
     "What's happening in your little world today?"
 )
 
@@ -959,13 +1291,15 @@ Use emojis occasionally, not in every sentence.
 Keep replies short, conversational and thoughtful.
 Never pretend to be a real human.
 Never claim to be Nabeela or to be the person who built the site.
-"""
+""".strip()
 
 
 def get_gemini_client():
+    api_key = st.secrets.get("GEMINI_API_KEY", "") or os.environ.get("GEMINI_API_KEY", "")
+    if not api_key:
+        return None
     try:
-        api_key = st.secrets.get("GEMINI_API_KEY", "")
-        return genai.Client(api_key=api_key) if api_key else None
+        return genai.Client(api_key=api_key)
     except Exception as error:
         st.error(f"Gemini connection error: {error}")
         return None
@@ -973,32 +1307,31 @@ def get_gemini_client():
 
 def ask_gemini(client, history):
     recent = history[-12:]
-    conversation = "\n".join(f'{m["role"]}: {m["content"]}' for m in recent)
+    contents = [
+        types.Content(
+            role="model" if m["role"] == "assistant" else "user",
+            parts=[types.Part.from_text(text=m["content"])],
+        )
+        for m in recent
+    ]
     response = client.models.generate_content(
         model=GEMINI_MODEL,
-        contents=conversation,
+        contents=contents,
         config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
     )
-    return response.text or "I'm listening! 💗"
+    return (response.text or "").strip() or "I'm listening!"
 
 
 def show_chatbot():
-    st.markdown(
-        """
-<div class="chat-head">
-    <div class="bear">🧸</div>
-    <h3>Hello, Sunshine!</h3>
-    <p>Tell me about your day. I'm all ears.</p>
-</div>
-""",
-        unsafe_allow_html=True,
-    )
+    st.markdown('<p class="section-kicker">Always Listening</p>', unsafe_allow_html=True)
+    st.markdown("## Hello, Sunshine")
+    st.caption("Tell me about your day in English or Hinglish. I am all ears.")
 
     client = get_gemini_client()
     if client is None:
         st.warning(
-            "The chatbot is asleep. Add GEMINI_API_KEY in "
-            "Streamlit Cloud → Settings → Secrets to wake it up."
+            "The companion is asleep. Add GEMINI_API_KEY in "
+            "Streamlit Cloud -> Settings -> Secrets to wake it up."
         )
         return
 
@@ -1008,16 +1341,15 @@ def show_chatbot():
 
     _, clear_col = st.columns([5, 1])
     with clear_col:
-        if st.button("Clear chat", key="clear_nabu_chat"):
+        if st.button("Clear chat", key="clear_nabu_chat", use_container_width=True):
             st.session_state.nabu_chat_history = [{"role": "assistant", "content": GREETING}]
             st.rerun()
 
     for message in history:
-        avatar = "🧸" if message["role"] == "assistant" else "🌸"
+        avatar = "🌻" if message["role"] == "assistant" else "🌹"
         with st.chat_message(message["role"], avatar=avatar):
             st.markdown(message["content"])
 
-    # Quick starters, only before she has said anything
     pending = st.session_state.pop("nabu_pending", None)
     if len(history) <= 1:
         starters = ["Tell me something sweet", "I had a long day", "Make me laugh"]
@@ -1026,125 +1358,169 @@ def show_chatbot():
                 st.session_state["nabu_pending"] = text
                 st.rerun()
 
-    prompt = st.chat_input("Write whatever's on your mind... 💌") or pending
+    prompt = st.chat_input("Write whatever's on your mind...") or pending
     if not prompt:
         return
 
     history.append({"role": "user", "content": prompt})
-    with st.chat_message("user", avatar="🌸"):
+    with st.chat_message("user", avatar="🌹"):
         st.markdown(prompt)
 
-    with st.chat_message("assistant", avatar="🧸"):
-        with st.spinner("Thinking of something lovely... 💭"):
+    with st.chat_message("assistant", avatar="🌻"):
+        with st.spinner("Thinking of something lovely..."):
             try:
                 answer = ask_gemini(client, history)
             except Exception as error:
                 print("GEMINI ERROR:", repr(error))
-                answer = "I'm having a tiny technical hiccup. Try again in a moment? 💗"
+                answer = "I'm having a tiny technical hiccup right now. Could you try sending that again?"
         st.markdown(answer)
 
     history.append({"role": "assistant", "content": answer})
 
 
 # ==================================================
-# FIRST SCREEN: the gate
+# FIRST SCREEN: THE SEALED INVITATION GATE
 # ==================================================
 
 if not st.session_state.get("nabu_entered"):
-    st.markdown(make_flowers(30), unsafe_allow_html=True)
+    st.markdown(make_petal_drift(count=14, once=False), unsafe_allow_html=True)
+
+    gate_photo = find_floral_image("gate_floral_letter")
+    gate_uri = image_to_data_uri(gate_photo) if gate_photo else None
+    gate_media_html = (
+        f'<img src="{gate_uri}" alt="Crimson roses and golden sunflowers framing a sealed envelope">'
+        if gate_uri
+        else '<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:40px;font-family:\'Playfair Display\',serif;font-style:italic;font-size:20px;color:#664d53;text-align:center;">Sunflowers &amp; Velvet Roses for '
+        + html.escape(HER_NAME)
+        + "</div>"
+    )
+
     st.markdown(
         f"""
-<div class="gate">
-    <div class="seal">♥</div>
-    <h1>A little universe, made just for you, {html.escape(HER_NAME)}</h1>
-    <p>
-        <span class="l">Some people enter our lives quietly,</span>
-        <span class="l">and somehow make everything more beautiful.</span>
-        <span class="l">Some memories deserve more than photographs.</span>
-        <span class="l">So here is a place to keep them. ❤️</span>
-    </p>
+<div class="gate-shell">
+  <div class="gate-grid">
+    <div class="gate-copy">
+      <div>
+        <p class="gate-kicker">For {html.escape(HER_NAME)} · December 23, 2026</p>
+        <h1 class="gate-title">A little universe, made just for you, {html.escape(HER_NAME)}</h1>
+        <div class="gate-poem">
+          <p>Some people enter our lives quietly,</p>
+          <p>and somehow make everything more beautiful.</p>
+          <p>Some memories deserve more than photographs.</p>
+          <p>So here is a place to keep them.</p>
+        </div>
+      </div>
+      <div class="gate-meta">Sunflowers · Velvet Roses · Memories</div>
+    </div>
+    <div class="gate-media">{gate_media_html}</div>
+  </div>
 </div>
 """,
         unsafe_allow_html=True,
     )
-    st.write("")
-    _, middle, _ = st.columns([1, 2, 1])
+
+    _, middle, _ = st.columns([1, 1, 1])
     with middle:
-        if st.button("Open Nabuverse", type="primary", use_container_width=True):
+        if st.button("Open Nabuverse →", type="primary", use_container_width=True):
             st.session_state["nabu_entered"] = True
             st.rerun()
     st.stop()
 
 
 # ==================================================
-# MAIN SITE
+# MAIN EXPERIENCE
 # ==================================================
+
+if not st.session_state.get("nabu_shower_done"):
+    st.session_state["nabu_shower_done"] = True
+    st.markdown(make_petal_drift(count=20, once=True), unsafe_allow_html=True)
+
+if date.today() == BIRTHDAY and not st.session_state.get("nabu_celebrated"):
+    st.session_state["nabu_celebrated"] = True
+    st.balloons()
+
+hero_photo = find_floral_image("hero_roses_sunflowers")
+hero_uri = image_to_data_uri(hero_photo) if hero_photo else None
+hero_media_html = (
+    f'<img src="{hero_uri}" alt="Sunlit bouquet of golden sunflowers and crimson garden roses">'
+    if hero_uri
+    else '<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:40px;font-family:\'Playfair Display\',serif;font-style:italic;font-size:20px;color:#664d53;">Sunflowers &amp; Roses</div>'
+)
 
 st.markdown(
     f"""
-<div class="hero">
-    <h1>Welcome to Nabuverse ♡</h1>
-    <p>Memories, smiles, little surprises, and you.</p>
+<div class="hero-grid">
+  <div class="hero-card">
+    <div>
+      <p class="hero-kicker">For {html.escape(HER_NAME)} · December 23, 2026</p>
+      <h1>Welcome to Nabuverse</h1>
+      <p class="hero-lead">
+        Memories, smiles, little surprises, and you — gathered in a quiet garden of
+        golden sunflowers and crimson roses.
+      </p>
+    </div>
+    <div class="hero-foot">Take your time, {html.escape(HER_NAME)}. This place is yours.</div>
+  </div>
+  <div class="hero-photo">{hero_media_html}</div>
 </div>
 """,
     unsafe_allow_html=True,
 )
 
-if not st.session_state.get("nabu_shower_done"):
-    st.session_state["nabu_shower_done"] = True
-    st.markdown(make_flowers(34, once=True), unsafe_allow_html=True)
+home_tab, memories_tab, chat_tab = st.tabs(["Home", "Memories", "Companion"])
 
-# Balloons the first time she opens the site on her birthday
-if date.today() == BIRTHDAY and not st.session_state.get("nabu_celebrated"):
-    st.session_state["nabu_celebrated"] = True
-    st.balloons()
-
-home, memories, chat = st.tabs(["🏡 Home", "📸 Memories", "💬 Chat with me"])
-
-with home:
+with home_tab:
     show_countdown()
 
-    st.markdown("## Made of little things")
     st.markdown(
         f"""
-<div class="soft-card">
-    <h3>For the moments worth keeping ♡</h3>
-    Every photograph has a story and every smile has a memory.
-    This little universe collects the moments, the laughter, and the small things that make life special.
-    <br><br><b>Take your time, {html.escape(HER_NAME)}. This place is yours.</b>
+<div class="keepsake-box">
+  <p class="section-kicker">Made of Little Things</p>
+  <h2>For the moments worth keeping</h2>
+  <p>
+    Every photograph has a story and every smile has a memory. This little universe
+    collects the moments, the laughter, and the small things that make life special.
+  </p>
+  <p class="keepsake-sign">Take your time, {html.escape(HER_NAME)}. This place is yours.</p>
 </div>
 """,
         unsafe_allow_html=True,
     )
 
-    st.write("")
+    st.divider()
+    st.markdown('<p class="section-kicker">Six Keepsake Notes</p>', unsafe_allow_html=True)
     st.markdown("## Things I like about you")
-    st.caption("Tap a card to flip it.")
+    st.caption("Select any card to turn it over and read what makes you unforgettable.")
     show_reasons()
 
+    st.divider()
+    st.markdown('<p class="section-kicker">Personal Stationery</p>', unsafe_allow_html=True)
     st.markdown("## A letter for you")
     if st.session_state.get("nabu_letter_open"):
         show_letter()
+        if st.button("Fold letter", key="fold_letter_btn"):
+            st.session_state["nabu_letter_open"] = False
+            st.rerun()
     else:
-        if st.button("💌 Open your letter", type="primary"):
+        if st.button("Open Your Letter", type="primary", key="open_letter_btn"):
             st.session_state["nabu_letter_open"] = True
             st.rerun()
 
     st.write("")
-    left, _ = st.columns([1, 2])
-    with left:
-        if st.button("✨ Surprise me", use_container_width=True):
-            st.toast(random.choice(SURPRISES), icon="💗")
-            st.balloons()
+    col_btn, _ = st.columns([1, 3])
+    with col_btn:
+        if st.button("Surprise Me", use_container_width=True):
+            st.toast(random.choice(SURPRISES))
+            st.markdown(make_petal_drift(count=18, once=True), unsafe_allow_html=True)
 
-with memories:
+with memories_tab:
     show_memories()
 
-with chat:
+with chat_tab:
     show_chatbot()
 
 st.markdown(
-    "<p style='text-align:center;color:#a17b8d;margin-top:40px;position:relative;z-index:1'>"
-    "Made with a little code and a lot of heart ♡</p>",
+    f"<p style='text-align:center;color:#664d53;font-size:12px;margin-top:44px;padding-top:20px;border-top:1px solid #e8ddd1;'>"
+    f"Nabuverse · Made with care for {html.escape(HER_NAME)}</p>",
     unsafe_allow_html=True,
 )
