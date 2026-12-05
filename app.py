@@ -2212,139 +2212,301 @@ RUNWAY_HTML = """<!doctype html>
 </html>
 """
 
-# -------------------- STYLE --------------------
+# -------------------- STYLE (EDITORIAL KEEPSAKE & COLLAGE AESTHETIC) --------------------
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+    --paper: #fcfbf7;
+    --ice: #eef3f8;
+    --ice-deep: #d6e4f2;
+    --blush: #f9eef2;
+    --ink: #1d2939;
+    --muted: #5c6b7e;
+    --accent: #3d628c;
+    --rose-accent: #b56576;
+    --rule: #d5dfea;
+}
+
 .stApp {
-    background:
-        radial-gradient(circle at 8% 4%, #ffe4ef 0, transparent 32%),
-        radial-gradient(circle at 92% 12%, #f2e5ff 0, transparent 30%),
-        linear-gradient(135deg, #fff9fc, #fff1f6);
+    background-color: var(--paper);
+    background-image:
+        radial-gradient(circle at 6% 4%, #e3eef9 0%, transparent 28%),
+        radial-gradient(circle at 94% 10%, #f8e9ef 0%, transparent 26%),
+        linear-gradient(180deg, #f7f9fc 0%, #fcfbf7 45%, #f5f8fc 100%);
+    color: var(--ink);
+    font-family: 'Plus Jakarta Sans', sans-serif;
     overflow-x: hidden;
 }
-html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; color: #5d394d; }
-h1, h2, h3 { font-family: 'Playfair Display', serif !important; color: #75425d; }
-.block-container { max-width: 1120px; padding-top: 2rem; padding-bottom: 4rem; }
 
-@keyframes floatSlow {
-    0%, 100% { transform: translateY(0px) scale(1); }
-    50% { transform: translateY(-14px) scale(1.03); }
-}
-@keyframes fadeSlideUp {
-    from { opacity: 0; transform: translateY(14px); }
-    to { opacity: 1; transform: translateY(0); }
+html, body, [class*="css"] {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    color: var(--ink);
 }
 
-.aura {
-    position: fixed;
-    border-radius: 999px;
-    filter: blur(55px);
-    opacity: 0.45;
-    pointer-events: none;
-    z-index: 0;
-    animation: floatSlow 9s ease-in-out infinite;
+h1, h2, h3 {
+    font-family: 'Cormorant Garamond', serif !important;
+    color: var(--ink);
+    letter-spacing: 0.02em;
 }
-.aura-1 { width: 260px; height: 260px; background: #ffc2dc; top: 6%; left: 3%; }
-.aura-2 { width: 300px; height: 300px; background: #e0c3fc; bottom: 8%; right: 4%; animation-delay: 2.5s; }
 
-.hero {
+/* Editorial Masthead / Banner Card */
+.keepsake-masthead {
     position: relative;
-    z-index: 1;
+    background: var(--ice);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 2.2rem 2rem 2rem;
     text-align: center;
-    padding: 2.6rem 1.4rem;
-    border: 1px solid #f2d5e2;
-    border-radius: 28px;
-    background: rgba(255, 255, 255, 0.82);
-    backdrop-filter: blur(10px);
-    box-shadow: 0 18px 55px #96506e16;
-    animation: fadeSlideUp 0.6s ease-out;
+    box-shadow: 0 14px 36px rgba(29, 41, 57, 0.07);
+    overflow: hidden;
 }
-.hero h1 { font-size: clamp(2.4rem, 7vw, 4.6rem); margin: 0.5rem 0 0.4rem; }
-.hero p { color: #805b70; font-size: 1.05rem; margin: 0 auto; max-width: 640px; }
 
-.pill {
-    display: inline-block;
-    padding: 0.42rem 0.95rem;
-    border-radius: 99px;
-    background: #ffe4ef;
-    color: #96506e;
+.keepsake-masthead::before {
+    content: "✿  ❀  ✿";
+    position: absolute;
+    top: 10px;
+    left: 16px;
+    font-size: 0.85rem;
+    letter-spacing: 6px;
+    color: var(--accent);
+    opacity: 0.55;
+}
+
+.keepsake-masthead::after {
+    content: "❀  ✿  ❀";
+    position: absolute;
+    bottom: 10px;
+    right: 16px;
+    font-size: 0.85rem;
+    letter-spacing: 6px;
+    color: var(--accent);
+    opacity: 0.55;
+}
+
+.kicker-top {
+    font-size: 0.72rem;
     font-weight: 700;
-    font-size: 0.82rem;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.45rem;
 }
 
-.card-box {
-    position: relative;
-    z-index: 1;
-    border: 1px solid #f2d5e2;
-    border-radius: 24px;
-    background: rgba(255, 255, 255, 0.85);
-    padding: 1.5rem 1.7rem;
-    box-shadow: 0 12px 35px #96506e12;
-    animation: fadeSlideUp 0.5s ease-out;
+.masthead-names {
+    font-family: 'Cormorant Garamond', serif !important;
+    font-size: clamp(2.4rem, 5.4vw, 4.1rem);
+    font-weight: 600;
+    line-height: 0.98;
+    color: var(--ink);
+    margin: 0.1rem 0;
 }
 
-.polaroid {
+.masthead-and {
+    font-family: 'Alex Brush', cursive;
+    font-size: clamp(1.8rem, 3.6vw, 2.7rem);
+    color: var(--rose-accent);
+    line-height: 0.8;
+    display: block;
+    margin: 0.15rem 0;
+}
+
+.date-strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 1rem;
+    padding: 0.35rem 1.1rem;
+    border-top: 1px solid var(--ink);
+    border-bottom: 1px solid var(--ink);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink);
+}
+
+.quote-banner {
+    margin-top: 1rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+/* Collage Panel Cards */
+.collage-card {
     background: #ffffff;
-    border: 1px solid #f5dce8;
-    border-radius: 20px;
-    padding: 1rem 1rem 1.35rem;
-    box-shadow: 0 16px 38px #75425d18;
-    transition: transform 0.25s ease;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 1.45rem 1.5rem;
+    box-shadow: 0 10px 26px rgba(29, 41, 57, 0.05);
 }
-.polaroid:hover { transform: translateY(-4px); }
 
-.memory-note {
-    font-family: 'Playfair Display', serif;
+.collage-card-ice {
+    background: var(--ice);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 1.45rem 1.5rem;
+    box-shadow: 0 10px 26px rgba(29, 41, 57, 0.05);
+}
+
+.script-heading {
+    font-family: 'Alex Brush', cursive !important;
+    font-size: 2.35rem !important;
+    font-weight: 400 !important;
+    color: var(--ink) !important;
+    line-height: 1.05 !important;
+    margin: 0 0 0.4rem 0 !important;
+}
+
+.section-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.35rem;
+}
+
+.monogram-badge {
+    width: 64px;
+    height: 64px;
+    border-radius: 999px;
+    border: 1.5px solid var(--accent);
+    background: var(--ice);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--accent);
+    margin: 0.35rem auto 0.65rem;
+}
+
+/* Program / Timeline Rows */
+.program-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0.55rem 0;
+    border-bottom: 1px dashed var(--rule);
+    font-size: 0.92rem;
+}
+.program-row:last-child { border-bottom: 0; }
+.program-time {
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    font-size: 0.8rem;
+    color: var(--accent);
+}
+.program-event {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+/* Color Swatches */
+.swatch-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0.55rem 0 0.25rem;
+}
+.swatch-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    border: 1px solid rgba(29, 41, 57, 0.18);
+    display: inline-block;
+}
+
+/* Polaroid / Gallery Frame */
+.gallery-frame {
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 0.9rem 0.9rem 1.2rem;
+    box-shadow: 0 12px 28px rgba(29, 41, 57, 0.08);
+}
+
+.gallery-caption {
+    font-family: 'Cormorant Garamond', serif;
     font-style: italic;
     font-size: 1.15rem;
-    color: #6b3b55;
+    color: var(--ink);
     text-align: center;
-    margin-top: 0.85rem;
-    line-height: 1.5;
+    margin-top: 0.7rem;
 }
 
-.letter-box {
-    background: linear-gradient(180deg, #fffdfd, #fff4f8);
-    border: 1px solid #efc9db;
-    border-left: 5px solid #d97aa6;
-    border-radius: 22px;
+/* Letter Sheet */
+.letter-sheet {
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    border-top: 4px solid var(--accent);
+    border-radius: 6px;
     padding: 2rem 2.2rem;
-    box-shadow: 0 14px 36px #96506e14;
+    box-shadow: 0 12px 30px rgba(29, 41, 57, 0.06);
 }
-.letter-box p {
-    font-family: 'Playfair Display', serif;
-    font-size: 1.14rem;
-    line-height: 1.8;
-    color: #563246;
+.letter-sheet p {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.22rem;
+    line-height: 1.75;
+    color: var(--ink);
     margin-bottom: 1rem;
 }
-.letter-sign {
-    font-family: 'Playfair Display', serif;
-    font-style: italic;
-    font-weight: 600;
-    font-size: 1.2rem;
-    color: #8c4a6b;
-    margin-top: 1.2rem;
+.letter-sig {
+    font-family: 'Alex Brush', cursive;
+    font-size: 2rem;
+    color: var(--rose-accent);
+    margin-top: 0.8rem;
 }
 
-.note { text-align: center; color: #956f83; font-size: 0.9rem; margin-top: 0.6rem; }
+.gentle-footer {
+    margin-top: 2rem;
+    background: var(--ice);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 1.2rem 1.5rem;
+    text-align: center;
+}
+
+.note {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.88rem;
+    margin-top: 0.45rem;
+}
+
 .stButton>button {
-    border: 0;
-    border-radius: 999px;
-    color: white;
-    background: linear-gradient(110deg, #e88fb5, #a978c8);
-    font-weight: 700;
-    padding: 0.5rem 1.2rem;
-    transition: transform 0.15s ease, box-shadow 0.2s ease;
+    border-radius: 4px !important;
+    border: 1px solid var(--ink) !important;
+    background: var(--ink) !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.08em !important;
+    text-transform: uppercase !important;
+    font-size: 0.76rem !important;
+    padding: 0.48rem 1rem !important;
 }
 .stButton>button:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 8px 20px #a978c840;
+    background: var(--accent) !important;
+    border-color: var(--accent) !important;
+}
+
+/* Tab styling */
+button[data-baseweb="tab"] {
+    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.14em !important;
+    text-transform: uppercase !important;
 }
 </style>
-<div class="aura aura-1"></div>
-<div class="aura aura-2"></div>
 """, unsafe_allow_html=True)
 
 
@@ -2359,12 +2521,13 @@ def secret(name: str, default: str = "") -> str:
 def birthday_badge() -> str:
     today = date.today()
     if (today.month, today.day) == (BIRTHDAY.month, BIRTHDAY.day):
-        return "🎂 Happy Birthday, Nabu! Today is your day ✨"
+        return "HAPPY BIRTHDAY NABU · DEC 23"
     target = date(today.year, BIRTHDAY.month, BIRTHDAY.day)
     if target < today:
         target = date(today.year + 1, BIRTHDAY.month, BIRTHDAY.day)
     days_left = (target - today).days
-    return f"💗 {days_left} {'day' if days_left == 1 else 'days'} until Nabu's Birthday ({BIRTHDAY.strftime('%b %d, %Y')})"
+    day_word = "DAY" if days_left == 1 else "DAYS"
+    return f"{days_left} {day_word} TO DEC 23"
 
 
 def list_photos() -> list[Path]:
@@ -2462,71 +2625,156 @@ def generate_reply(user_prompt: str, previous_messages: list[dict]) -> str:
         return f"Something hiccuped while reaching my AI brain ({exc}). Try again in a moment!"
 
 
-# -------------------- HERO --------------------
+# -------------------- TOP KEEPSAKE MASTHEAD --------------------
 st.markdown(f"""
-<div class="hero">
-    <span class="pill">{birthday_badge()}</span>
-    <h1>Nabuverse 💗</h1>
-    <p>Memories, notes, a letter, runway looks, and Yogesh AI—all in one little corner made for Nabeela.</p>
+<div class="keepsake-masthead">
+    <div class="kicker-top">THE BIRTHDAY EDITION · NABUVERSE</div>
+    <div class="masthead-names">NABEELA</div>
+    <span class="masthead-and">and</span>
+    <div class="masthead-names">NABUVERSE</div>
+    <div class="date-strip">
+        <span>DEC</span>
+        <strong style="font-size:1.15rem;">23</strong>
+        <span>2026</span>
+    </div>
+    <div class="quote-banner">{birthday_badge()} · A LITTLE SCRAPBOOK MADE FOR NABU &amp; NAMI</div>
 </div>
 """, unsafe_allow_html=True)
 
 st.write("")
 
 # -------------------- TABS --------------------
-tab_memories, tab_letter, tab_runway, tab_chat = st.tabs([
-    "📸 Memories",
-    "💌 Letter",
+tab_scrapbook, tab_letter, tab_runway, tab_chat = st.tabs([
+    "📖 The Keepsake",
+    "💌 The Letter",
     "👟 Try the Look",
     "💬 Yogesh AI",
 ])
 
-# -------------------- TAB 1: MEMORIES --------------------
-with tab_memories:
-    photos = list_photos()
-    if "photo_idx" not in st.session_state:
-        st.session_state.photo_idx = 0
+# -------------------- TAB 1: COLLAGE SCRAPBOOK --------------------
+with tab_scrapbook:
+    col_left, col_mid, col_right = st.columns([1.05, 1.3, 1.05], gap="medium")
 
-    if photos:
-        total = len(photos)
-        idx = st.session_state.photo_idx % total
-        current_photo = photos[idx]
+    # Left Column: Monogram, Day Program, Color Guide
+    with col_left:
+        st.markdown("""
+        <div class="collage-card-ice" style="text-align:center;">
+            <div class="section-label">MONOGRAM &amp; EDITION</div>
+            <div class="monogram-badge">N&amp;Y</div>
+            <h3 class="script-heading" style="text-align:center;">The Birthday Program</h3>
+            <div class="program-row"><span class="program-event">Morning Coffee &amp; Wishes</span><span class="program-time">10:00 AM</span></div>
+            <div class="program-row"><span class="program-event">Favorite Photos &amp; Stories</span><span class="program-time">02:00 PM</span></div>
+            <div class="program-row"><span class="program-event">Evening Treats &amp; Laughs</span><span class="program-time">06:00 PM</span></div>
+            <div class="program-row"><span class="program-event">Late Night Chats</span><span class="program-time">09:30 PM</span></div>
+        </div>
+        """, unsafe_allow_html=True)
 
-        c_prev, c_mid, c_next = st.columns([1, 4, 1])
-        with c_prev:
-            st.write("")
-            st.write("")
-            st.write("")
-            if st.button("⬅ Prev", key="prev_photo", use_container_width=True):
-                st.session_state.photo_idx = (idx - 1) % total
-                st.rerun()
+        st.write("")
 
-        with c_mid:
-            st.markdown('<div class="polaroid">', unsafe_allow_html=True)
+        st.markdown("""
+        <div class="collage-card">
+            <div class="section-label">COLOR GUIDE</div>
+            <h3 class="script-heading">Powder &amp; Ivory</h3>
+            <p class="note" style="text-align:left; margin:0.2rem 0 0.5rem;">Soft morning sky, crisp paper white, and gentle blush.</p>
+            <div class="swatch-row">
+                <span class="swatch-dot" style="background:#3d628c;"></span>
+                <span class="swatch-dot" style="background:#8fb3d9;"></span>
+                <span class="swatch-dot" style="background:#eef3f8;"></span>
+                <span class="swatch-dot" style="background:#f6d6e0;"></span>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    # Center Column: Featured Photo Memory & Details
+    with col_mid:
+        photos = list_photos()
+        if "photo_idx" not in st.session_state:
+            st.session_state.photo_idx = 0
+
+        st.markdown('<div class="gallery-frame">', unsafe_allow_html=True)
+        st.markdown('<div class="section-label" style="text-align:center;">FEATURED MEMORY</div>', unsafe_allow_html=True)
+
+        if photos:
+            total = len(photos)
+            idx = st.session_state.photo_idx % total
+            current_photo = photos[idx]
             img = Image.open(current_photo)
             st.image(img, use_container_width=True)
             note_text = PHOTO_NOTES.get(
                 current_photo.name,
-                f"A favorite moment with you ({current_photo.stem.replace('_', ' ')}). 💗",
+                f"A favorite moment captured ({current_photo.stem.replace('_', ' ')}).",
             )
-            st.markdown(f'<div class="memory-note">“{note_text}”</div>', unsafe_allow_html=True)
-            st.markdown(f'<div class="note">Photo {idx + 1} of {total}</div>', unsafe_allow_html=True)
-            st.markdown("</div>", unsafe_allow_html=True)
+            st.markdown(f'<div class="gallery-caption">“{note_text}”</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="note">Memory {idx + 1} of {total}</div>', unsafe_allow_html=True)
 
-        with c_next:
-            st.write("")
-            st.write("")
-            st.write("")
-            if st.button("Next ➡", key="next_photo", use_container_width=True):
-                st.session_state.photo_idx = (idx + 1) % total
-                st.rerun()
-    else:
+            b1, b2 = st.columns(2)
+            with b1:
+                if st.button("← Previous", key="prev_mem", use_container_width=True):
+                    st.session_state.photo_idx = (idx - 1) % total
+                    st.rerun()
+            with b2:
+                if st.button("Next →", key="next_mem", use_container_width=True):
+                    st.session_state.photo_idx = (idx + 1) % total
+                    st.rerun()
+        else:
+            st.markdown("""
+            <div style="padding:2rem 1rem; text-align:center;">
+                <h3 class="script-heading" style="text-align:center;">No Photos Yet</h3>
+                <p class="note">Add <code>.jpg</code>, <code>.png</code>, or <code>.webp</code> files to <code>assets/photos/</code> to display memories here.</p>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("</div>", unsafe_allow_html=True)
+
+        st.write("")
+
         st.markdown("""
-        <div class="card-box" style="text-align:center;">
-            <h3>No photos in <code>assets/photos</code> yet</h3>
-            <p class="note">Drop <code>.jpg</code>, <code>.png</code>, or <code>.webp</code> images into <code>assets/photos/</code> and add optional notes in <code>PHOTO_NOTES</code>.</p>
+        <div class="collage-card-ice">
+            <div class="section-label">THE DETAILS</div>
+            <h3 class="script-heading">Little Notes &amp; Vibes</h3>
+            <p style="margin:0.35rem 0; font-size:0.9rem;"><strong>Mood:</strong> Warm, playful, and easygoing.</p>
+            <p style="margin:0.35rem 0; font-size:0.9rem;"><strong>Note:</strong> Good laughs, kind words, and zero rush.</p>
         </div>
         """, unsafe_allow_html=True)
+
+    # Right Column: Gallery Thumbnails & RSVP / Birthday Wish Card
+    with col_right:
+        st.markdown('<div class="collage-card">', unsafe_allow_html=True)
+        st.markdown('<div class="section-label">THE GALLERY</div>', unsafe_allow_html=True)
+        st.markdown('<h3 class="script-heading">Snapshot Strip</h3>', unsafe_allow_html=True)
+
+        if photos:
+            thumb_cols = st.columns(2)
+            for t_idx, p_path in enumerate(photos[:4]):
+                with thumb_cols[t_idx % 2]:
+                    st.image(Image.open(p_path), use_container_width=True)
+                    if st.button(f"#{t_idx + 1}", key=f"pick_thumb_{t_idx}", use_container_width=True):
+                        st.session_state.photo_idx = t_idx
+                        st.rerun()
+        else:
+            st.markdown('<p class="note" style="text-align:left;">Your photo strip will appear here once photos are added.</p>', unsafe_allow_html=True)
+
+        st.markdown("</div>", unsafe_allow_html=True)
+
+        st.write("")
+
+        if "wish_sent" not in st.session_state:
+            st.session_state.wish_sent = ""
+
+        st.markdown('<div class="collage-card-ice">', unsafe_allow_html=True)
+        st.markdown('<div class="section-label">BIRTHDAY NOTE</div>', unsafe_allow_html=True)
+        st.markdown('<h3 class="script-heading">Leave a Wish</h3>', unsafe_allow_html=True)
+        wish_input = st.text_input(
+            "One thing you want for this year",
+            placeholder="e.g. Peaceful mornings & big wins",
+            label_visibility="collapsed",
+            key="nabu_wish_input",
+        )
+        if st.button("Save Note", key="save_wish_btn", use_container_width=True):
+            st.session_state.wish_sent = wish_input.strip() or "Wishing you warmth, joy, and good days ahead."
+        if st.session_state.wish_sent:
+            st.markdown(f'<div class="gallery-caption">“{st.session_state.wish_sent}”</div>', unsafe_allow_html=True)
+        st.markdown("</div>", unsafe_allow_html=True)
 
     pdfs = list_pdfs()
     if pdfs and fitz is not None:
@@ -2538,7 +2786,14 @@ with tab_memories:
             if page_img is not None:
                 st.image(page_img, caption=f"{selected_pdf.name} (Page 1)", use_container_width=True)
 
-# -------------------- TAB 2: LETTER --------------------
+    st.markdown("""
+    <div class="gentle-footer">
+        <h3 class="script-heading" style="text-align:center; margin-bottom:0.2rem !important;">Gentle Reminder</h3>
+        <div class="note" style="margin-top:0.2rem;">Take things at your own pace, keep what makes you smile, and remember you're cheered on every day.</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+# -------------------- TAB 2: THE LETTER --------------------
 with tab_letter:
     if "letter_open" not in st.session_state:
         st.session_state.letter_open = False
@@ -2547,25 +2802,26 @@ with tab_letter:
     with l_col:
         if not st.session_state.letter_open:
             st.markdown(f"""
-            <div class="card-box" style="text-align:center; padding:2.4rem 1.5rem;">
-                <div style="font-size:2.4rem; margin-bottom:0.5rem;">💌</div>
-                <h2>{LOVE_LETTER_TITLE}</h2>
-                <p class="note">Tap below to unseal the letter.</p>
+            <div class="collage-card-ice" style="text-align:center; padding:2.4rem 1.5rem;">
+                <div class="section-label">SEALED KEEPSAKE</div>
+                <h2 class="script-heading" style="text-align:center; font-size:2.8rem !important;">{LOVE_LETTER_TITLE}</h2>
+                <p class="note">Tap below to unseal the note.</p>
             </div>
             """, unsafe_allow_html=True)
             st.write("")
             _, btn_mid, _ = st.columns([2, 2, 2])
             with btn_mid:
-                if st.button("Open Letter 💗", key="open_letter", use_container_width=True):
+                if st.button("Open Letter", key="open_letter", use_container_width=True):
                     st.session_state.letter_open = True
                     st.rerun()
         else:
             body_html = "".join(f"<p>{para}</p>" for para in LOVE_LETTER_PARAGRAPHS)
             st.markdown(f"""
-            <div class="letter-box">
-                <h2>{LOVE_LETTER_TITLE}</h2>
+            <div class="letter-sheet">
+                <div class="section-label">FOR NABU</div>
+                <h2 style="margin-top:0;">{LOVE_LETTER_TITLE}</h2>
                 {body_html}
-                <div class="letter-sign">{LOVE_LETTER_SIGN}</div>
+                <div class="letter-sig">{LOVE_LETTER_SIGN}</div>
             </div>
             """, unsafe_allow_html=True)
             st.write("")
