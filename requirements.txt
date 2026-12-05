@@ -2,5 +2,4 @@
 streamlit
 Pillow
 PyMuPDF
-openai
-
+google-genai
