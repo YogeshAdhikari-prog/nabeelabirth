@@ -159,17 +159,37 @@ def extract_pdf_pages():
     return extracted_photos
 
 
+def image_fingerprint(path: Path) -> str | None:
+    """Create a visual fingerprint so the same photo is not shown twice."""
+    try:
+        with Image.open(path) as image:
+            image = ImageOps.exif_transpose(image).convert("RGB")
+            image.thumbnail((96, 96), Image.Resampling.LANCZOS)
+            return hashlib.sha256(image.tobytes()).hexdigest()
+    except (UnidentifiedImageError, OSError, ValueError):
+        return None
+
+
 def get_all_photos():
-    """Collect normal image files plus rendered pages from every PDF."""
+    """Collect photos and PDF pages once each, filtering exact visual duplicates."""
     PHOTO_DIR.mkdir(parents=True, exist_ok=True)
     extensions = {".jpg", ".jpeg", ".png", ".webp"}
 
-    photos = [
-        str(file)
-        for file in sorted(PHOTO_DIR.iterdir())
+    candidates = [
+        file for file in sorted(PHOTO_DIR.iterdir())
         if file.is_file() and file.suffix.lower() in extensions
     ]
-    photos.extend(extract_pdf_pages())
+    candidates.extend(Path(p) for p in extract_pdf_pages())
+
+    photos = []
+    seen = set()
+    for file in candidates:
+        fingerprint = image_fingerprint(file)
+        if not fingerprint or fingerprint in seen:
+            continue
+        seen.add(fingerprint)
+        photos.append(str(file))
+
     return photos
 
 
@@ -803,8 +823,14 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     ]
 
     photo_items = []
+    seen_images = set()
     for idx, photo_str in enumerate(photos):
         path = Path(photo_str)
+        fingerprint = image_fingerprint(path)
+        if not fingerprint or fingerprint in seen_images:
+            continue
+        seen_images.add(fingerprint)
+
         data_uri = image_to_data_uri(path)
         if not data_uri:
             continue
@@ -825,8 +851,8 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         """
 
     diary_pages = []
-    for i in range(0, len(photo_items), 2):
-        page_items = photo_items[i:i + 2]
+    for i in range(0, len(photo_items), 1):
+        page_items = photo_items[i:i + 1]
         cards = ""
         for item in page_items:
             safe_note = html.escape(item["note"])
@@ -882,7 +908,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     .book-area {
         width: 100%;
-        max-width: 1040px;
+        max-width: 1160px;
         margin: auto;
         perspective: 1800px;
     }
@@ -890,7 +916,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         position: relative;
         display: flex;
         width: 100%;
-        min-height: 540px;
+        min-height: 620px;
         border-radius: 12px;
         box-shadow: 0 22px 55px rgba(0, 0, 0, 0.35);
         transform-style: preserve-3d;
@@ -899,7 +925,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         position: relative;
         width: 50%;
         min-height: 540px;
-        padding: 28px 24px 44px;
+        padding: 30px 28px 48px;
         overflow: hidden;
         background-color: #fffaf2;
         background-image: radial-gradient(#dfd0c0 0.75px, transparent 0.75px);
@@ -923,13 +949,14 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     .photo-layout {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: minmax(0, 1fr);
         align-items: start;
-        gap: 18px 14px;
+        gap: 18px;
+        max-width: 100%;
     }
     .memory-card {
         position: relative;
-        padding: 10px 10px 14px;
+        padding: 14px 14px 18px;
         background: #ffffff;
         border: 1px solid #efe5da;
         box-shadow: 0 6px 18px rgba(43, 24, 30, 0.12);
@@ -961,6 +988,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     .photo-frame {
         width: 100%;
         aspect-ratio: 4 / 3;
+        max-height: 390px;
         background: #f5efe6;
         overflow: hidden;
     }
@@ -1020,7 +1048,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         top: 0;
         width: 50%;
         height: 100%;
-        min-height: 540px;
+        min-height: 620px;
         z-index: 5;
         overflow: hidden;
         background: #fffaf2;
@@ -1107,7 +1135,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     @media (max-width: 680px) {
         .book { flex-direction: column; min-height: auto; }
-        .paper-page { width: 100%; min-height: 400px; }
+        .paper-page { width: 100%; min-height: 520px; }
         .paper-page:first-child { border-radius: 12px 12px 0 0; }
         .paper-page:last-child { border-radius: 0 0 12px 12px; }
         .photo-layout { grid-template-columns: 1fr; }
@@ -1262,7 +1290,7 @@ def show_memories():
 
     photos = get_all_photos()
     diary_html = build_gallery_html(tuple(str(p) for p in photos))
-    components.html(diary_html, height=670, scrolling=True)
+    components.html(diary_html, height=780, scrolling=True)
 
 
 # ==================================================
