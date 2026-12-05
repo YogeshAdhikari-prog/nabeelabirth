@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import html
+import json
 import random
 from datetime import date
 from io import BytesIO
@@ -85,128 +86,367 @@ for folder in (PHOTO_DIR, PDF_DIR, CACHE_DIR):
 #   gold    #c9a15a   little sparkles
 # ==================================================
 
-# --- FLOWER ART START ---
-import math
+# ==================================================
+# PETAL STORM + MUSIC
+#   Runs in the parent page (a canvas over the whole screen), started
+#   from a tiny invisible component. Music: drop a file in static/ to use
+#   your own song; otherwise a soft music-box melody is generated.
+# ==================================================
 
-FLOWER_DIR = ROOT / "assets" / "flowers"
-FLOWER_DIR.mkdir(parents=True, exist_ok=True)
-
-ROSE_PETAL_SVG = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><defs>'
-    '<radialGradient id="g" cx="38%" cy="28%" r="85%">'
-    '<stop offset="0" stop-color="#ff6b7d"/><stop offset=".5" stop-color="#d1122f"/>'
-    '<stop offset="1" stop-color="#6e0014"/></radialGradient></defs>'
-    '<path d="M30 3C45 6 59 30 54 52C50 68 40 78 30 78C20 78 10 68 6 52C1 30 15 6 30 3Z" fill="url(#g)"/>'
-    '<path d="M30 8V74" stroke="#ff9aa8" stroke-opacity=".3" stroke-width="1.2" fill="none"/>'
-    '<path d="M30 20C22 30 16 42 15 56M30 20C38 30 44 42 45 56" stroke="#ff9aa8" '
-    'stroke-opacity=".2" stroke-width="1" fill="none"/>'
-    '<ellipse cx="22" cy="20" rx="9" ry="14" fill="#fff" opacity=".18" transform="rotate(-18 22 20)"/></svg>'
-)
+STATIC_DIR = ROOT / "static"
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def _blossom_svg():
-    petal = "M0 -2C-16 -10 -20 -36 -9 -46L0 -39L9 -46C20 -36 16 -10 0 -2Z"
-    parts = [
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><defs>'
-        '<linearGradient id="p" x1="0" y1="1" x2="0" y2="0">'
-        '<stop offset="0" stop-color="#ec5f8d"/><stop offset=".5" stop-color="#ffb6cb"/>'
-        '<stop offset="1" stop-color="#fff0f4"/></linearGradient></defs>'
-    ]
-    for i in range(5):
-        parts.append(
-            f'<g transform="rotate({i * 72})"><path d="{petal}" fill="url(#p)"/>'
-            f'<path d="M0 -4V-32" stroke="#e0527f" stroke-opacity=".35" stroke-width="1"/></g>'
-        )
-    for i in range(10):
-        ang = math.radians(i * 36 + 10)
-        x, y = 15 * math.cos(ang), 15 * math.sin(ang)
-        parts.append(
-            f'<path d="M0 0L{x:.1f} {y:.1f}" stroke="#c2185b" stroke-width=".9"/>'
-            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="1.8" fill="#f6c445"/>'
-        )
-    parts.append('<circle r="5" fill="#c2185b" opacity=".9"/></svg>')
-    return "".join(parts)
+def find_music_file():
+    for f in sorted(STATIC_DIR.glob("*")):
+        if f.suffix.lower() in {".mp3", ".ogg", ".wav", ".m4a"}:
+            return f.name
+    return None
 
 
-def _daisy_svg():
-    parts = [
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><defs>'
-        '<radialGradient id="c"><stop offset="0" stop-color="#ffe066"/>'
-        '<stop offset="1" stop-color="#f2a900"/></radialGradient></defs>'
-    ]
-    for i in range(14):
-        parts.append(
-            f'<ellipse cx="0" cy="-29" rx="6.2" ry="19" fill="#fff" stroke="#efdbe3" '
-            f'stroke-width=".8" transform="rotate({i * 360 / 14:.1f})"/>'
-        )
-    parts.append('<circle r="12" fill="url(#c)"/><circle r="12" fill="none" stroke="#c98a00" stroke-opacity=".4"/></svg>')
-    return "".join(parts)
+MUSIC_FILE = find_music_file()
 
+ENGINE_JS = r"""
+(function () {
+  if (window.__nabu) return;
+  var doc = document;
 
-def _data_uri(svg):
-    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+  /* ---------- styles ---------- */
+  var style = doc.createElement("style");
+  style.textContent =
+    "#nabu-fx{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:9990}" +
+    "#nabu-music{position:fixed;right:18px;bottom:18px;z-index:9999;width:50px;height:50px;border-radius:50%;" +
+    "border:1px solid rgba(255,255,255,.55);background:linear-gradient(145deg,#e04a62,#a4161f);color:#fff;" +
+    "font-size:21px;cursor:pointer;box-shadow:0 8px 22px rgba(120,10,30,.4);display:none;align-items:center;" +
+    "justify-content:center;transition:transform .2s,opacity .2s;padding:0;line-height:1}" +
+    "#nabu-music:hover{transform:scale(1.1)}" +
+    "#nabu-music.off{opacity:.7}" +
+    "#nabu-music.off:after{content:\"\";position:absolute;width:30px;height:2px;background:#fff;transform:rotate(-45deg);border-radius:2px}" +
+    "#nabu-music.hint{animation:nabuPulse 1.4s infinite}" +
+    "@keyframes nabuPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,90,120,.75)}70%{box-shadow:0 0 0 18px rgba(255,90,120,0)}}";
+  doc.head.appendChild(style);
 
+  /* ---------- canvas ---------- */
+  var cv = doc.createElement("canvas");
+  cv.id = "nabu-fx";
+  doc.body.appendChild(cv);
+  var ctx = cv.getContext("2d");
+  var W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
 
-@st.cache_data(show_spinner=False)
-def _load_custom_flowers(stamps):
-    """Transparent PNG/WEBP flower photos from assets/flowers (optional)."""
-    uris = []
-    for path in sorted(FLOWER_DIR.glob("*")):
-        if path.suffix.lower() not in {".png", ".webp"}:
-            continue
-        try:
-            with Image.open(path) as img:
-                img = img.convert("RGBA")
-                img.thumbnail((180, 180))
-                buffer = BytesIO()
-                img.save(buffer, format="PNG", optimize=True)
-            uris.append("data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode())
-        except Exception:
-            continue
-    return uris[:10]
-
-
-_custom = _load_custom_flowers(
-    tuple(f.stat().st_mtime_ns for f in sorted(FLOWER_DIR.glob("*")))
-)
-
-if _custom:  # her own flower photos win
-    FLOWER_ART = {f"fl-c{i}": uri for i, uri in enumerate(_custom)}
-    FLOWER_KINDS = [(name, 1.0, 1) for name in FLOWER_ART]
-else:
-    FLOWER_ART = {
-        "fl-rose": _data_uri(ROSE_PETAL_SVG),
-        "fl-blossom": _data_uri(_blossom_svg()),
-        "fl-daisy": _data_uri(_daisy_svg()),
+  /* ---------- petal sprites (drawn once, reused) ---------- */
+  function makeSprite(c1, c2, glow, soft) {
+    var S = 128, c = doc.createElement("canvas");
+    c.width = c.height = S;
+    var g = c.getContext("2d");
+    g.translate(S / 2, S / 2);
+    g.shadowColor = glow;
+    g.shadowBlur = soft ? 34 : 20;
+    var gr = g.createRadialGradient(-5, -10, 2, 0, 2, 30);
+    gr.addColorStop(0, c1);
+    gr.addColorStop(1, c2);
+    g.fillStyle = gr;
+    g.globalAlpha = soft ? 0.8 : 1;
+    g.beginPath();
+    g.moveTo(0, -26);
+    g.bezierCurveTo(22, -22, 28, 6, 6, 26);
+    g.lineTo(0, 20);
+    g.lineTo(-6, 26);
+    g.bezierCurveTo(-28, 6, -22, -22, 0, -26);
+    g.closePath();
+    g.fill();
+    return c;
+  }
+  var PAL = {
+    night: { glow: "rgba(255,70,135,1)", cols: [
+      ["#ffd9e6", "#ff6f9c"], ["#ffeaf1", "#ff7fa8"], ["#ffc2d6", "#ff4f86"],
+      ["#ffffff", "#ffa3c1"], ["#ffd1df", "#ff5c8a"], ["#ffb3cb", "#ff5c8a"],
+      ["#ff6a85", "#b5123f"] ] },
+    day: { glow: "rgba(210,40,80,.35)", cols: [
+      ["#ffe3ec", "#ff7aa2"], ["#ffc9d9", "#e8446f"], ["#ffffff", "#ff9ebb"],
+      ["#ff5a6e", "#b3001b"], ["#ff7a8f", "#c1121f"] ] }
+  };
+  var SETS = {};
+  function setFor(m) {
+    if (!SETS[m]) {
+      SETS[m] = PAL[m].cols.map(function (cl) {
+        return { sharp: makeSprite(cl[0], cl[1], PAL[m].glow, false),
+                 soft: makeSprite(cl[0], cl[1], PAL[m].glow, true) };
+      });
     }
-    FLOWER_KINDS = [("fl-rose", 0.75, 5), ("fl-blossom", 1.0, 3.5), ("fl-daisy", 1.0, 1.5)]
+    return SETS[m];
+  }
 
-FLOWER_STYLE = "<style>" + "".join(
-    f'.{name}{{background:url("{uri}") center/contain no-repeat}}'
-    for name, uri in FLOWER_ART.items()
-) + "</style>"
-# --- FLOWER ART END ---
+  /* ---------- particles ---------- */
+  var parts = [], mode = "night", target = 0, rest = 0, stopAt = 0, key = null, raf = 0, last = 0;
+  var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  function spawn(p) {
+    var z = Math.pow(Math.random(), 1.35);       // 0 = far, 1 = near (most petals are far/small)
+    p.z = z;
+    p.ph = (mode === "day" ? 11 + Math.pow(z, 2) * 36 : 5 + Math.pow(z, 2.2) * 34);   // small far away, big up close
+    p.x = Math.random() * W;
+    p.y = -p.ph * 2 - Math.random() * H * 0.55;
+    p.vy = 22 + z * 80 + Math.random() * 20;
+    p.sw = 18 + Math.random() * 40;
+    p.sf = 0.6 + Math.random() * 1.4;
+    p.t = Math.random() * 100;
+    p.rot = Math.random() * 6.283;
+    p.vr = (Math.random() - 0.5) * 2.6;
+    p.fl = Math.random() * 6.283;
+    p.vf = 1.2 + Math.random() * 3;
+    p.al = mode === "day" ? 0.85 + z * 0.15 : 0.62 + z * 0.38;
+    var set = setFor(mode), e = set[(Math.random() * set.length) | 0];
+    p.img = (z > 0.78 || Math.random() < 0.18) ? e.soft : e.sharp;   // near petals are soft/out of focus
+  }
+
+  function frame(ts) {
+    var dt = Math.min((ts - last) / 1000 || 0.016, 0.05);
+    last = ts;
+    if (stopAt && performance.now() > stopAt) { target = rest; stopAt = 0; }
+    ctx.clearRect(0, 0, W, H);
+
+    var add = Math.min(target - parts.length, Math.ceil(dt * 60));
+    for (var a = 0; a < add; a++) { var np = {}; spawn(np); parts.push(np); }
+
+    for (var i = parts.length - 1; i >= 0; i--) {
+      var p = parts[i];
+      p.t += dt;
+      p.y += p.vy * dt;
+      p.x += (Math.sin(p.t * p.sf) * p.sw + 14 * (0.4 + p.z)) * dt;
+      p.rot += p.vr * dt;
+      p.fl += p.vf * dt;
+      if (p.y > H + 80) {
+        if (parts.length > target) { parts.splice(i, 1); continue; }
+        spawn(p);
+      }
+      if (p.x > W + 60) p.x = -60; else if (p.x < -60) p.x = W + 60;
+      var sx = 0.2 + 0.8 * Math.abs(Math.cos(p.fl));    // tumbling: petal turns edge-on
+      var s = p.ph * 2.46;
+      ctx.save();
+      ctx.globalAlpha = p.al * (0.65 + 0.35 * sx);
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.scale(sx, 1);
+      ctx.drawImage(p.img, -s / 2, -s / 2, s, s);
+      ctx.restore();
+    }
+    if (!parts.length && !target) { raf = 0; return; }
+    raf = window.requestAnimationFrame(frame);
+  }
+  function kick() {
+    if (!raf) { last = performance.now(); raf = window.requestAnimationFrame(frame); }
+  }
+
+  /* ---------- soft generated music (used when there is no song file) ---------- */
+  function midi(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+  var BARS = [
+    { bass: 45, arp: [57, 60, 64, 69, 64, 60, 64, 60], mel: { 0: 76, 4: 72, 6: 74 }, pad: [57, 60, 64] },
+    { bass: 41, arp: [53, 57, 60, 65, 60, 57, 60, 57], mel: { 0: 77, 4: 72, 6: 69 }, pad: [53, 57, 60] },
+    { bass: 48, arp: [55, 60, 64, 67, 64, 60, 64, 60], mel: { 0: 79, 4: 76, 6: 72 }, pad: [55, 60, 64] },
+    { bass: 43, arp: [55, 59, 62, 67, 62, 59, 62, 59], mel: { 0: 74, 4: 71, 6: 67 }, pad: [55, 59, 62] }
+  ];
+  function Synth() { this.ctx = null; this.timer = 0; this.step = 0; this.next = 0; this.stopT = 0; }
+  Synth.prototype.init = function () {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var c = this.ctx = new AC();
+    this.master = c.createGain();
+    this.master.gain.value = 0;
+    var len = Math.floor(c.sampleRate * 2.6), buf = c.createBuffer(2, len, c.sampleRate);
+    for (var ch = 0; ch < 2; ch++) {
+      var d = buf.getChannelData(ch);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4);
+    }
+    var verb = c.createConvolver(); verb.buffer = buf;
+    var wet = c.createGain(); wet.gain.value = 0.45;
+    var dry = c.createGain(); dry.gain.value = 0.8;
+    this.master.connect(dry); this.master.connect(verb); verb.connect(wet);
+    dry.connect(c.destination); wet.connect(c.destination);
+  };
+  Synth.prototype.note = function (m, t, dur, vol, kind) {
+    var c = this.ctx, f = midi(m), o = c.createOscillator(), g = c.createGain();
+    o.type = kind === "pad" ? "triangle" : "sine";
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    if (kind === "pad") {
+      g.gain.linearRampToValueAtTime(vol, t + 0.9);
+      g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    } else {
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    }
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.1);
+    if (kind !== "pad") {
+      var o2 = c.createOscillator(), g2 = c.createGain();
+      o2.type = "sine"; o2.frequency.value = f * 3.01;
+      g2.gain.setValueAtTime(0.0001, t);
+      g2.gain.exponentialRampToValueAtTime(vol * 0.18, t + 0.008);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.35);
+      o2.connect(g2); g2.connect(this.master);
+      o2.start(t); o2.stop(t + dur * 0.4);
+    }
+  };
+  Synth.prototype.tick = function () {
+    var c = this.ctx;
+    while (this.next < c.currentTime + 0.4) {
+      var bar = BARS[Math.floor(this.step / 8) % BARS.length], s = this.step % 8, t = this.next;
+      this.note(bar.arp[s], t, 1.6, 0.11, "bell");
+      if (s === 0) {
+        this.note(bar.bass, t, 2.6, 0.2, "bell");
+        for (var k = 0; k < bar.pad.length; k++) this.note(bar.pad[k], t, 2.9, 0.045, "pad");
+      }
+      if (bar.mel[s]) this.note(bar.mel[s], t, 1.9, 0.15, "bell");
+      this.step++;
+      this.next += 0.36;
+    }
+  };
+  Synth.prototype.start = function () {
+    var self = this;
+    if (!this.ctx) this.init();
+    clearTimeout(this.stopT);
+    this.ctx.resume();
+    if (this.next < this.ctx.currentTime) this.next = this.ctx.currentTime + 0.15;
+    var now = this.ctx.currentTime;
+    this.master.gain.cancelScheduledValues(now);
+    this.master.gain.setValueAtTime(this.master.gain.value, now);
+    this.master.gain.linearRampToValueAtTime(0.55, now + 3);
+    if (!this.timer) this.timer = setInterval(function () { self.tick(); }, 100);
+  };
+  Synth.prototype.stop = function () {
+    var self = this, now = this.ctx.currentTime;
+    this.master.gain.cancelScheduledValues(now);
+    this.master.gain.setValueAtTime(this.master.gain.value, now);
+    this.master.gain.linearRampToValueAtTime(0, now + 0.8);
+    this.stopT = setTimeout(function () {
+      clearInterval(self.timer); self.timer = 0; self.ctx.suspend();
+    }, 900);
+  };
+
+  /* ---------- music control ---------- */
+  var M = { file: null, el: null, synth: null, mode: null, on: false, wanted: false, paused: false, enabled: false, hint: false };
+  var btn = doc.createElement("button");
+  btn.id = "nabu-music"; btn.type = "button"; btn.title = "Music on / off"; btn.textContent = "\u266B";
+  doc.body.appendChild(btn);
+
+  function setBtn() {
+    btn.className = (M.on ? "" : "off") + (M.hint ? " hint" : "");
+    btn.style.display = M.enabled ? "flex" : "none";
+  }
+  function fade(el, to, ms, done) {
+    var from = el.volume, n = Math.max(1, Math.round(ms / 50)), i = 0;
+    var id = setInterval(function () {
+      i++;
+      el.volume = Math.min(1, Math.max(0, from + (to - from) * (i / n)));
+      if (i >= n) { clearInterval(id); if (done) done(); }
+    }, 50);
+  }
+  function useSynth() {
+    M.mode = "synth";
+    if (!M.synth) M.synth = new Synth();
+    M.synth.start();
+    M.on = true; M.hint = false; setBtn();
+    setTimeout(function () {   // browsers can keep audio suspended until a tap
+      if (M.mode === "synth" && M.synth.ctx && M.synth.ctx.state !== "running" && !M.paused) {
+        M.on = false; M.hint = true; setBtn();
+      }
+    }, 500);
+  }
+  function startMusic() {
+    M.wanted = true; M.paused = false;
+    if (M.file && M.mode !== "synth") {
+      if (!M.el) {
+        M.el = new Audio(window.location.origin + "/app/static/" + encodeURIComponent(M.file));
+        M.el.loop = true; M.el.volume = 0;
+        M.el.addEventListener("error", function () {
+          if (M.mode !== "synth" && M.wanted && !M.paused) { M.el = null; useSynth(); }
+        });
+      }
+      M.mode = "file";
+      var pr = M.el.play();
+      if (pr && pr.then) {
+        pr.then(function () { M.on = true; M.hint = false; fade(M.el, 0.7, 2500); setBtn(); })
+          .catch(function (e) {
+            if (e && e.name === "NotAllowedError") { M.on = false; M.hint = true; setBtn(); }
+            else { M.el = null; useSynth(); }
+          });
+      }
+    } else {
+      useSynth();
+    }
+  }
+  function pauseMusic() {
+    M.paused = true; M.on = false; M.hint = false;
+    if (M.mode === "file" && M.el) { var el = M.el; fade(el, 0, 600, function () { el.pause(); }); }
+    if (M.mode === "synth" && M.synth) M.synth.stop();
+    setBtn();
+  }
+  btn.addEventListener("click", function () { if (M.on) pauseMusic(); else startMusic(); });
+
+  // Start the music inside the same tap that opens the site (browsers require a tap)
+  doc.addEventListener("click", function (e) {
+    var b = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (b && b.id !== "nabu-music" && /Open Nabuverse/i.test(b.innerText || "")) {
+      M.enabled = true; startMusic();
+    }
+  }, true);
+  // If a browser blocked autoplay, the next tap anywhere starts it
+  doc.addEventListener("pointerdown", function () {
+    if (M.enabled && M.wanted && !M.on && !M.paused) startMusic();
+  }, true);
+
+  /* ---------- entry point called from Streamlit on every rerun ---------- */
+  function configure(cfg) {
+    if (!cfg) return;
+    var f = cfg.fx;
+    if (f && f.key !== key) {              // only react when the scene actually changes
+      key = f.key;
+      mode = f.mode || "night";
+      var n = f.count || 0, r = f.rest || 0;
+      if (reduce) { n = Math.round(n * 0.25); r = Math.round(r * 0.25); }
+      target = n; rest = r;
+      stopAt = f.duration ? performance.now() + f.duration : 0;
+      setFor(mode);
+      kick();
+    }
+    var m = cfg.music;
+    if (m) {
+      M.file = m.file || null;
+      M.enabled = !!m.enabled;
+      setBtn();
+      if (M.enabled && !M.wanted && !M.paused) startMusic();
+    }
+  }
+  window.__nabu = { configure: configure, state: M };
+})();
+"""
 
 
-def make_flowers(count, once=False):
-    """Flowers that tumble down the screen. once=True plays a single shower."""
-    rng = random.Random()
-    out = []
-    for _ in range(count):
-        name, aspect, _w = rng.choices(FLOWER_KINDS, weights=[k[2] for k in FLOWER_KINDS])[0]
-        width = rng.randint(30, 54)
-        height = round(width / aspect)
-        out.append(
-            f'<span class="flower{" once" if once else ""}" '
-            f'style="left:{rng.randint(0, 96)}%;width:{width}px;height:{height}px;'
-            f"animation-duration:{rng.uniform(8, 13):.1f}s;"
-            f'animation-delay:{rng.uniform(0, 7):.1f}s">'
-            f'<span class="sway" style="--dx:{rng.randint(25, 90)}px;'
-            f'animation-duration:{rng.uniform(2.5, 4.5):.1f}s">'
-            f'<span class="petal {name}" style="animation-duration:{rng.uniform(2.2, 4.5):.1f}s;'
-            f'animation-delay:-{rng.uniform(0, 3):.1f}s"></span></span></span>'
-        )
-    return '<div aria-hidden="true">' + "".join(out) + "</div>"
+def show_fx(fx, music):
+    """Starts / updates the petal storm and music. Safe to call on every rerun."""
+    cfg = {"fx": fx, "music": music}
+    components.html(
+        f"""<script>
+(function () {{
+  try {{
+    var P = window.parent;
+    if (!P.__nabu) {{
+      var s = P.document.createElement("script");
+      s.textContent = {json.dumps(ENGINE_JS)};
+      P.document.head.appendChild(s);
+    }}
+    P.__nabu.configure({json.dumps(cfg)});
+  }} catch (e) {{ console.warn("Nabuverse effects blocked:", e); }}
+}})();
+</script>""",
+        height=0,
+    )
 
 
 random.seed(7)
@@ -255,37 +495,10 @@ h1, h2, h3 { font-family: 'Playfair Display', serif !important; color: #4a2236 !
     100% { transform: translateY(-112vh) rotate(40deg); opacity: 0; }
 }
 
-/* falling flowers: fall (outer) > sway (middle) > flutter (inner) */
-.flower {
-    position: fixed; top: 0; z-index: 6; pointer-events: none; opacity: 0;
-    animation-name: fall; animation-timing-function: linear;
-    animation-iteration-count: infinite;
-    filter: drop-shadow(0 5px 6px rgba(90, 10, 25, .28));
-}
-.flower.once { animation-iteration-count: 1; animation-fill-mode: both; }
-.sway {
-    display: block; width: 100%; height: 100%; perspective: 500px;
-    animation-name: sway; animation-timing-function: ease-in-out;
-    animation-iteration-count: infinite; animation-direction: alternate;
-}
-.petal {
-    display: block; width: 100%; height: 100%; transform-style: preserve-3d;
-    animation-name: flutter; animation-timing-function: ease-in-out;
-    animation-iteration-count: infinite; animation-direction: alternate;
-}
-@keyframes fall {
-    0%   { transform: translateY(-14vh); opacity: 0; }
-    6%   { opacity: 1; }
-    94%  { opacity: 1; }
-    100% { transform: translateY(114vh); opacity: 0; }
-}
-@keyframes sway {
-    from { transform: translateX(calc(var(--dx) * -1)); }
-    to   { transform: translateX(var(--dx)); }
-}
-@keyframes flutter {
-    from { transform: rotateX(15deg) rotateY(-50deg) rotateZ(-30deg); }
-    to   { transform: rotateX(165deg) rotateY(70deg) rotateZ(45deg); }
+/* the invisible iframe that starts the petals + music */
+div[data-testid="stElementContainer"]:has(iframe[height="0"]),
+.element-container:has(iframe[height="0"]) {
+    position: absolute; width: 0; height: 0; margin: 0; overflow: hidden; opacity: 0;
 }
 
 /* hero */
@@ -391,12 +604,10 @@ div[data-testid="stChatMessage"] {
 
 @media (prefers-reduced-motion: reduce) {
     .fh, .hero h1, .gate .seal, .chat-head .bear { animation: none; }
-    .flower { display: none; }
     .gate .l { opacity: 1; animation: none; }
 }
 </style>
 """
-    + FLOWER_STYLE
     + f'<div aria-hidden="true">{HEARTS}</div>',
     unsafe_allow_html=True,
 )
@@ -748,7 +959,26 @@ def show_chatbot():
 # ==================================================
 
 if not st.session_state.get("nabu_entered"):
-    st.markdown(make_flowers(30), unsafe_allow_html=True)
+    st.markdown(
+        """
+<style>
+.stApp { background: radial-gradient(circle at 50% 22%, #3b1027 0%, #1b0713 52%, #0a0309 100%) !important; }
+.gate { background: linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,120,160,.06)) !important;
+        border: 1px solid rgba(255,150,185,.28) !important;
+        box-shadow: 0 30px 90px rgba(0,0,0,.55), 0 0 60px rgba(255,60,110,.12) !important; }
+.gate h1 { color: #ffe3ec !important; }
+.gate p { color: #f6c9d8 !important; }
+.gate .seal { filter: drop-shadow(0 0 20px rgba(255,40,80,.8)) drop-shadow(0 10px 16px rgba(120,0,20,.6)) !important; }
+.fh { color: rgba(255, 70, 100, .28) !important; }
+.sound-note { text-align: center; color: #d9a3b7; font-size: 14px; margin-top: 12px; position: relative; z-index: 1; }
+</style>
+""",
+        unsafe_allow_html=True,
+    )
+    show_fx(
+        {"key": "gate", "mode": "night", "count": 260},
+        {"file": MUSIC_FILE, "enabled": False},
+    )
     st.markdown(
         f"""
 <div class="gate">
@@ -770,6 +1000,7 @@ if not st.session_state.get("nabu_entered"):
         if st.button("Open Nabuverse", type="primary", use_container_width=True):
             st.session_state["nabu_entered"] = True
             st.rerun()
+        st.markdown('<p class="sound-note">🎵 Best with your sound on</p>', unsafe_allow_html=True)
     st.stop()
 
 
@@ -787,9 +1018,10 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-if not st.session_state.get("nabu_shower_done"):
-    st.session_state["nabu_shower_done"] = True
-    st.markdown(make_flowers(34, once=True), unsafe_allow_html=True)
+show_fx(
+    {"key": "shower", "mode": "day", "count": 130, "duration": 14000, "rest": 18},
+    {"file": MUSIC_FILE, "enabled": True},
+)
 
 # Balloons the first time she opens the site on her birthday
 if date.today() == BIRTHDAY and not st.session_state.get("nabu_celebrated"):
