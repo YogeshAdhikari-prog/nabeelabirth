@@ -877,9 +877,21 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         </div>
         """
 
-    diary_pages = []
-    for i in range(0, len(photo_items), 1):
-        page_items = photo_items[i:i + 1]
+    diary_pages = ["""
+    <div class="paper-page intro-page">
+        <div class="page-kicker">A LITTLE WORLD, MADE FOR YOU</div>
+        <div class="letter-flower">✿</div>
+        <h2>Dear Nabu,</h2>
+        <p>Some moments deserve more than a place in our camera roll.</p>
+        <p>So here's a little book of smiles, silly days, favourite memories,
+        and all the tiny things that make this story ours.</p>
+        <p>Turn each page slowly. There's a little piece of love tucked into every one.</p>
+        <div class="signature">With love, always ♡</div>
+        <div class="page-footer">Our little story · 01</div>
+    </div>
+    """]
+    for i in range(0, len(photo_items), 4):
+        page_items = photo_items[i:i + 4]
         cards = ""
         for item in page_items:
             safe_note = html.escape(item["note"])
@@ -893,27 +905,23 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
                 <div class="memory-note">{safe_note}</div>
             </div>
             """
-
         diary_pages.append(f"""
-        <div class="paper-page">
-            <div class="page-kicker">LITTLE MOMENTS</div>
+        <div class="paper-page collage-page">
+            <div class="page-kicker">LITTLE MOMENTS · {len(diary_pages) + 1:02d}</div>
             <div class="photo-layout">{cards}</div>
-            <div class="page-footer">Pages of us · {len(diary_pages) + 1}</div>
+            <div class="page-footer">Pages of us · {len(diary_pages) + 1:02d}</div>
         </div>
         """)
 
     if len(diary_pages) % 2 != 0:
-        diary_pages.append(f"""
+        diary_pages.append("""
         <div class="paper-page ending-page">
             <div class="page-kicker">TO BE CONTINUED</div>
             <div class="ending-title">Forever a favourite chapter</div>
-            <div class="ending-note">
-                Because the best stories are never really finished.
-            </div>
-            <div class="page-footer">Pages of us · {len(diary_pages) + 1}</div>
+            <div class="ending-note">Because the best stories are never really finished.</div>
+            <div class="page-footer">The end? Never ♡</div>
         </div>
         """)
-
     pages_json = json.dumps(diary_pages)
 
     template = r"""
@@ -926,38 +934,23 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     * { box-sizing: border-box; }
     body {
         margin: 0;
-        padding: 24px 16px;
-        background: #3d171d;
+        padding: 26px 18px 30px;
+        background: radial-gradient(ellipse at 50% 42%, #465078 0%, #303957 58%, #242c47 100%);
         border-radius: 16px;
         font-family: 'Plus Jakarta Sans', sans-serif;
-        color: #2b181e;
+        color: #f8f5f1;
     }
-    .book-area {
-        width: 100%;
-        max-width: 1600px;
-        margin: auto;
-        perspective: 1800px;
-    }
-    .book {
-        position: relative;
-        display: flex;
-        width: 100%;
-        min-height: 1000px;
-        border-radius: 12px;
-        box-shadow: 0 22px 55px rgba(0, 0, 0, 0.35);
-        transform-style: preserve-3d;
-    }
-    .paper-page {
-        position: relative;
-        width: 50%;
-        min-height: 1000px;
-        padding: 34px 34px 58px;
-        overflow: hidden;
-        background-color: #fffaf2;
-        background-image: radial-gradient(#dfd0c0 0.75px, transparent 0.75px);
-        background-size: 12px 12px;
-        border: 1px solid #dfd0c0;
-    }
+    .gallery-heading { text-align:center; margin: 4px auto 46px; color:#fff; }
+    .gallery-heading h1 { margin:0; font-size:clamp(30px,5vw,48px); font-weight:700; letter-spacing:-.04em; }
+    .gallery-heading p { margin:12px 0 0; color:#e4dfec; font-family:'Playfair Display',serif; font-size:17px; font-style:italic; }
+    .gallery-heading small { display:block; margin-top:10px; color:#d2d2e2; font-size:11px; letter-spacing:.12em; text-transform:uppercase; }
+    .book-area { width:100%; max-width:1280px; margin:auto; perspective:1800px; }
+    .book { position:relative; display:flex; width:100%; min-height:760px; border-radius:16px; transform-style:preserve-3d; filter:drop-shadow(0 28px 34px rgba(0,0,0,.28)); }
+    .book::before, .book::after { content:""; position:absolute; z-index:-1; top:10px; bottom:-10px; left:3%; right:-1%; border-radius:16px; background:#d9d2c8; box-shadow:0 8px 0 #b8b1aa, 0 15px 0 #e8e1d8; transform:rotate(1.1deg); }
+    .book::after { top:18px; bottom:-18px; left:5%; right:-2%; background:#c8c2bc; opacity:.65; transform:rotate(2deg); }
+    .paper-page { position:relative; width:50%; min-height:760px; padding:32px 28px 56px; overflow:hidden; background-color:#fffaf2; background-image:radial-gradient(#dfd0c0 .65px,transparent .65px); background-size:12px 12px; border:1px solid #dfd0c0; }
+    .paper-page:first-child { border-radius:14px 0 0 14px; box-shadow:inset -16px 0 22px rgba(68,32,40,.08); }
+    .paper-page:last-child { border-radius:0 14px 14px 0; box-shadow:inset 16px 0 22px rgba(68,32,40,.08); }
     .paper-page:first-child {
         border-radius: 12px 0 0 12px;
         box-shadow: inset -12px 0 20px rgba(68, 32, 40, 0.07);
@@ -973,21 +966,8 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         color: #664d53;
         margin-bottom: 24px;
     }
-    .photo-layout {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        align-items: start;
-        gap: 18px;
-        width: 100%;
-        max-width: 100%;
-        padding: 0 12px;
-    }
-    .memory-card {
-        position: relative;
-        width: 100%;
-        max-width: 800px;
-        margin: 0 auto;
-        padding: 20px 20px 26px;
+    .photo-layout { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:18px 14px; width:100%; padding:0 4px; }
+    .memory-card { position:relative; width:100%; min-width:0; margin:0 auto; padding:12px 12px 14px;
         background: #ffffff;
         border: 1px solid #efe5da;
         box-shadow: 0 6px 18px rgba(43, 24, 30, 0.12);
@@ -1018,9 +998,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     .photo-frame {
         width: 100%;
-        max-width: 800px;
         aspect-ratio: 4 / 3;
-        max-height: 600px;
         background: #f5efe6;
         overflow: hidden;
         display: flex;
@@ -1030,19 +1008,17 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     .photo-frame img {
         width: 100%;
         height: 100%;
-        max-width: 800px;
-        max-height: 600px;
         object-fit: contain;
         display: block;
     }
     .memory-note {
-        margin-top: 20px;
-        min-height: 196px;
-        padding: 2px 8px 0;
+        margin-top: 10px;
+        min-height: 54px;
+        padding: 2px 5px 0;
         color: #2b181e;
         font-family: 'Playfair Display', serif;
-        font-size: 16px;
-        line-height: 32px;
+        font-size: 12px;
+        line-height: 21px;
         font-style: italic;
         text-align: left;
         overflow-wrap: anywhere;
@@ -1060,6 +1036,13 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         margin-top: 6px;
         letter-spacing: 0.06em;
     }
+    .intro-page { display:flex; flex-direction:column; justify-content:center; padding:58px 58px 72px; }
+    .intro-page .page-kicker { margin-bottom:42px; }
+    .intro-page h2 { font-family:'Playfair Display',serif; font-size:clamp(28px,3vw,42px); font-weight:500; font-style:italic; color:#35232a; margin:0 0 24px; }
+    .intro-page p { font-family:'Playfair Display',serif; font-size:clamp(16px,1.5vw,21px); line-height:1.9; color:#604b50; font-style:italic; }
+    .letter-flower { font-size:42px; color:#9c3347; margin-bottom:14px; }
+    .signature { margin-top:32px; font-family:'Playfair Display',serif; font-size:20px; font-style:italic; color:#8b3447; }
+    .collage-page .page-kicker { margin-bottom:18px; }
     .page-footer {
         position: absolute;
         bottom: 14px;
@@ -1116,9 +1099,9 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         margin: 22px 0 4px;
     }
     .book-controls button {
-        background: #522129;
+        background: rgba(255,255,255,.13);
         color: #fbf8f3;
-        border: 1px solid #6e3a42;
+        border: 1px solid rgba(255,255,255,.3);
         border-radius: 8px;
         padding: 10px 20px;
         font-family: 'Plus Jakarta Sans', sans-serif;
@@ -1127,7 +1110,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         cursor: pointer;
         transition: background .15s ease;
     }
-    .book-controls button:hover { background: #662a34; }
+    .book-controls button:hover { background: rgba(255,255,255,.24); }
     .book-controls button:disabled { opacity: .4; cursor: not-allowed; }
     #page-count {
         color: #e8ddd1;
@@ -1182,19 +1165,26 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     @media (max-width: 680px) {
         .book { flex-direction: column; min-height: auto; }
-        .paper-page { width: 100%; min-height: 1000px; padding: 28px 20px 54px; }
+        .paper-page { width: 100%; min-height: 760px; padding: 28px 20px 54px; }
         .paper-page:first-child { border-radius: 12px 12px 0 0; }
         .paper-page:last-child { border-radius: 0 0 12px 12px; }
-        .photo-layout { grid-template-columns: 1fr; }
-        .memory-card { max-width: 100%; }
-        .photo-frame { width: 100%; max-width: 800px; aspect-ratio: 4 / 3; max-height: 600px; }
-        .photo-frame img { width: 100%; height: 100%; max-width: 800px; max-height: 600px; object-fit: contain; }
-        .memory-note { min-height: 180px; font-size: 15px; line-height: 30px; }
+        .photo-layout { grid-template-columns: repeat(2,minmax(0,1fr)); gap:12px 9px; }
+        .memory-card { max-width: 100%; padding:9px 8px 11px; }
+        .photo-frame { width:100%; aspect-ratio:4 / 3; }
+        .photo-frame img { width:100%; height:100%; object-fit:contain; }
+        .memory-note { min-height:48px; font-size:11px; line-height:18px; }
+        .intro-page { padding:38px 28px 58px; }
+        .gallery-heading { margin-bottom:30px; }
         .turning-page { display: none !important; }
     }
     </style>
     </head>
     <body>
+    <header class="gallery-heading">
+        <h1>Love Story</h1>
+        <small>♡ &nbsp; A scrapbook of our favourite memories</small>
+        <p>pov: you found a little place where every moment stays ✨</p>
+    </header>
     <div class="book-area">
         <div class="book" id="book">
             <div id="left-page" class="paper-page"></div>
@@ -1341,7 +1331,7 @@ def show_memories():
 
     photos = get_all_photos()
     diary_html = build_gallery_html(tuple(str(p) for p in photos))
-    components.html(diary_html, height=1120, scrolling=True)
+    components.html(diary_html, height=900, scrolling=True)
 
 
 # ==================================================
