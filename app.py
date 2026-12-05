@@ -900,7 +900,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
             <div class="memory-card" onclick="openLightbox(this)" data-title="{safe_name}" data-note="{safe_note}">
                 <div class="tape"></div>
                 <div class="photo-frame">
-                    <img src="{item['image']}" alt="{safe_name}">
+                    <img src="{item['image']}" alt="{safe_name}" loading="eager" decoding="async" onerror="this.style.display='none'; this.parentElement.innerHTML='<span class=&quot;image-error&quot;>Photo could not be loaded</span>';">
                 </div>
                 <div class="memory-note">{safe_note}</div>
             </div>
@@ -1011,6 +1011,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         object-fit: contain;
         display: block;
     }
+    .image-error { display:flex; width:100%; height:100%; min-height:120px; align-items:center; justify-content:center; padding:16px; color:#8b3447; font:italic 14px 'Playfair Display',serif; text-align:center; background:#f5efe6; }
     .memory-note {
         margin-top: 10px;
         min-height: 54px;
@@ -1021,11 +1022,15 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         line-height: 21px;
         font-style: italic;
         text-align: left;
-        overflow-wrap: break-word;
-        word-break: normal;
-        white-space: normal;
-        writing-mode: horizontal-tb;
+        overflow-wrap: break-word !important;
+        word-break: normal !important;
+        white-space: normal !important;
+        writing-mode: horizontal-tb !important;
+        text-orientation: mixed !important;
+        direction: ltr !important;
         width: 100%;
+        display: block;
+        text-align: left;
         background-image: repeating-linear-gradient(
             to bottom,
             transparent 0,
