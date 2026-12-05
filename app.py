@@ -647,56 +647,78 @@ def show_chatbot():
             st.markdown(prompt)
 
         with st.chat_message("assistant", avatar="🧸"):
+            thinking_area = st.empty()
+            thinking_gif = ROOT / "assets" / "sticker" / "Thinking of a Good Reply.gif"
 
-   
-            with st.spinner("Thinking of something lovely... 💭"):
-                try:
-                    system_prompt = """
-                    You are a sweet, intelligent and friendly AI companion
-                    inside Nabuverse, a personalized birthday website.
-
-                    Be warm, funny, caring and playful.
-                    Speak naturally in English or Hinglish.
-                    Use emojis occasionally.
-                    Keep replies conversational and thoughtful.
-                    Never pretend to be a real human.
-                    Never claim to be Nabeela.
-                    """
-
-                    recent_messages = st.session_state.nabu_chat_history[-12:]
-
-                    conversation = "\n".join(
-                        f'{m["role"]}: {m["content"]}'
-                        for m in recent_messages
+            # Render the actual animated GIF while Gemini is preparing the reply.
+            if thinking_gif.is_file():
+                gif_data = base64.b64encode(thinking_gif.read_bytes()).decode("utf-8")
+                with thinking_area.container():
+                    components.html(
+                        f"""
+                        <div style="display:flex;justify-content:flex-start;align-items:center;padding:8px 0;">
+                            <img src="data:image/gif;base64,{gif_data}"
+                                 alt="Thinking of a good reply"
+                                 style="width:190px;max-width:70%;height:auto;object-fit:contain;border-radius:14px;">
+                        </div>
+                        """,
+                        height=175,
+                        scrolling=False
                     )
+            else:
+                with thinking_area.container():
+                    st.caption("Thinking of something lovely... 💭")
 
-                    response = client.models.generate_content(
-                        model="gemini-3.5-flash",
-                        contents=system_prompt + "\n\n" + conversation
-                    )
+            try:
+                system_prompt = """
+                You are a sweet, intelligent and friendly AI companion
+                inside Nabuverse, a personalized birthday website.
 
-                    answer = response.text or "I'm listening! 💗"
+                Be warm, funny, caring and playful.
+                Speak naturally in English or Hinglish.
+                Use emojis occasionally.
+                Keep replies conversational and thoughtful.
+                Never pretend to be a real human.
+                Never claim to be Nabeela.
+                """
 
-                except Exception as error:
-                    st.error(
-                        f"Gemini Error: {type(error).__name__}: {error}"
-                    )
-                    print("GEMINI ERROR:", repr(error))
-                    answer = "I'm having a little technical problem. 💗"
+                recent_messages = st.session_state.nabu_chat_history[-12:]
 
-                sticker_path = choose_chat_sticker(prompt + " " + answer)
-                st.markdown(answer)
+                conversation = "\\n".join(
+                    f'{m["role"]}: {m["content"]}'
+                    for m in recent_messages
+                )
 
-                # Save the AI reply and its matching sticker together so both
-                # remain visible after Streamlit reruns.
-                st.session_state.nabu_chat_history.append({
-                    "role": "assistant",
-                    "content": answer,
-                    "sticker": sticker_path
-                })
+                response = client.models.generate_content(
+                    model="gemini-3.5-flash",
+                    contents=system_prompt + "\\n\\n" + conversation
+                )
 
-                if sticker_path:
-                    st.image(sticker_path, width=150)
+                answer = response.text or "I'm listening! 💗"
+
+            except Exception as error:
+                st.error(
+                    f"Gemini Error: {type(error).__name__}: {error}"
+                )
+                print("GEMINI ERROR:", repr(error))
+                answer = "I'm having a little technical problem. 💗"
+
+            # Remove the thinking GIF as soon as the response is ready.
+            thinking_area.empty()
+
+            sticker_path = choose_chat_sticker(prompt + " " + answer)
+            st.markdown(answer)
+
+            # Save the AI reply and its matching sticker together so both
+            # remain visible after Streamlit reruns.
+            st.session_state.nabu_chat_history.append({
+                "role": "assistant",
+                "content": answer,
+                "sticker": sticker_path
+            })
+
+            if sticker_path:
+                st.image(sticker_path, width=150)
 
 
 
