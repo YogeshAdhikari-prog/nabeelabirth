@@ -79,7 +79,7 @@ st.set_page_config(
 
 ROOT = Path(__file__).parent
 PHOTO_DIR = ROOT / "assets" / "photos"
-PDF_DIR = ROOT / "assets" / "pdfs"
+PDF_DIR = PHOTO_DIR  # PDFs are stored directly inside assets/photos
 FLORAL_DIR = ROOT / "assets" / "floral"
 FALLBACK_FLORAL_DIR = ROOT / "src" / "assets" / "images"
 CACHE_DIR = ROOT / ".nabu_photo_cache"
