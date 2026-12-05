@@ -128,57 +128,55 @@ def image_to_data_uri(path: Path, max_side: int = 1400) -> str | None:
         return None
 
 
-def extract_pdf_pages(pdf_path: Path) -> list[Path]:
-    """Render each page of a PDF in assets/pdfs into a cached JPEG inside .nabu_photo_cache."""
-    stat = pdf_path.stat()
-    fingerprint = hashlib.sha256(
-        f"{pdf_path.name}:{stat.st_size}:{stat.st_mtime_ns}".encode("utf-8")
-    ).hexdigest()[:16]
 
-    cached = sorted(CACHE_DIR.glob(f"{pdf_path.stem}_{fingerprint}_p*.jpg"))
-    if cached:
-        return cached
+def extract_pdf_pages():
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    extracted_photos = []
 
-    rendered: list[Path] = []
-    try:
-        with fitz.open(pdf_path) as doc:
-            for idx, page in enumerate(doc):
-                pix = page.get_pixmap(dpi=160)
-                out_path = CACHE_DIR / f"{pdf_path.stem}_{fingerprint}_p{idx + 1:03d}.jpg"
-                pix.save(str(out_path))
-                rendered.append(out_path)
-    except Exception:
-        return []
-    return rendered
+    for pdf_file in sorted(PDF_DIR.glob("*.pdf")):
+        try:
+            pdf = fitz.open(pdf_file)
+
+            pdf_hash = hashlib.md5(
+                pdf_file.read_bytes()
+            ).hexdigest()[:10]
+
+            for page_number, page in enumerate(pdf):
+                image_path = CACHE_DIR / (
+                    f"{pdf_file.stem}_{pdf_hash}_{page_number + 1}.jpg"
+                )
+
+                if not image_path.exists():
+                    pix = page.get_pixmap(
+                        matrix=fitz.Matrix(2, 2),
+                        alpha=False
+                    )
+                    pix.save(str(image_path))
+
+                extracted_photos.append(str(image_path))
+
+            pdf.close()
+
+        except Exception as error:
+            print(f"PDF error: {pdf_file.name}: {error}")
+
+    return extracted_photos
 
 
-def get_all_photos() -> list[Path]:
-    """Collect user photos, rendered PDF pages, and floral keepsakes when none are added yet."""
-    valid_exts = {".jpg", ".jpeg", ".png", ".webp"}
-    collected: list[Path] = []
+def get_all_photos():
+    PHOTO_DIR.mkdir(parents=True, exist_ok=True)
 
-    if PHOTO_DIR.exists():
-        for file in sorted(PHOTO_DIR.iterdir()):
-            if file.is_file() and file.suffix.lower() in valid_exts:
-                collected.append(file)
+    extensions = {".jpg", ".jpeg", ".png", ".webp"}
 
-    if PDF_DIR.exists():
-        for pdf in sorted(PDF_DIR.glob("*.pdf")):
-            collected.extend(extract_pdf_pages(pdf))
+    photos = [
+        str(file)
+        for file in PHOTO_DIR.iterdir()
+        if file.is_file() and file.suffix.lower() in extensions
+    ]
 
-    if not collected:
-        for name in (
-            "memory_sunflower_meadow",
-            "memory_rose_window",
-            "memory_garden_tea",
-            "hero_roses_sunflowers",
-            "gate_floral_letter",
-        ):
-            found = find_floral_image(name)
-            if found:
-                collected.append(found)
+    photos.extend(extract_pdf_pages())
 
-    return collected
+    return photos
 
 
 # ==================================================
