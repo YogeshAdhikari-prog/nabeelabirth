@@ -820,10 +820,25 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         "I wish we could pause time right here.",
         "One of my favourite pages in our story.",
         "The smallest moments often become the biggest memories.",
+        "A soft little reminder of how lovely life can be.",
+        "This one deserves a place in our forever collection.",
+        "A page I would happily turn back to again and again.",
+        "Even ordinary days become magic with the right person.",
+        "Keeping this moment safe, somewhere close to my heart.",
+        "A smile, a memory, and a thousand unspoken feelings.",
+        "Some pictures say everything without saying a word.",
+        "If I could frame a feeling, it would be this one.",
+        "A tiny piece of happiness tucked into our story.",
+        "Proof that the best memories are made in little moments.",
+        "This memory still feels warm, no matter when I see it.",
+        "One more reason to be grateful for this chapter.",
+        "A beautiful moment, saved from the rush of time.",
+        "Turning this page always brings a little smile.",
     ]
 
     photo_items = []
     seen_images = set()
+    used_notes = set()
     for idx, photo_str in enumerate(photos):
         path = Path(photo_str)
         fingerprint = image_fingerprint(path)
@@ -834,8 +849,18 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         data_uri = image_to_data_uri(path)
         if not data_uri:
             continue
-        note = CAPTIONS.get(path.name, "").strip() or default_notes[idx % len(default_notes)]
+
         title = path.stem.replace("_", " ").replace("-", " ").title()
+        note = CAPTIONS.get(path.name, "").strip()
+        if not note or note.casefold() in used_notes:
+            base_note = default_notes[len(photo_items) % len(default_notes)]
+            note = f"{base_note} — a little moment from {title or 'our story'}."
+            suffix = 2
+            while note.casefold() in used_notes:
+                note = f"{base_note} — memory number {len(photo_items) + suffix}."
+                suffix += 1
+        used_notes.add(note.casefold())
+
         photo_items.append({
             "image": data_uri,
             "note": note,
