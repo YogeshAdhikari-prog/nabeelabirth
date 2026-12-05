@@ -472,6 +472,44 @@ def get_gemini_client():
         st.error(f"Gemini connection error: {e}")
         return None
 
+def choose_chat_sticker(text):
+    """Choose the closest matching sticker from assets/sticker."""
+    text = (text or "").lower()
+
+    sticker_rules = [
+        (["good night", "goodnight", "sleep", "sweet dreams", "so ja", "shubh ratri"], "04_good_night.png"),
+        (["miss you", "missing you", "yaad aa", "wish you were", "far away"], "06_miss_you.png"),
+        (["love you", "i love you", "love u", "pyaar", "jaan", "kiss", "muah"], "18_i_love_you.png"),
+        (["kiss", "muah", "mwah"], "09_muah.png"),
+        (["sad", "upset", "cry", "hurt", "stress", "anxious", "tension", "worried", "bad day", "it's okay", "it is okay"], "11_relax_ive_got_you.png"),
+        (["take care", "get well", "sick", "fever", "health", "rest"], "19_take_care_nabu.png"),
+        (["coffee", "tea", "cafe", "chai"], "10_coffee_for_nabu.png"),
+        (["haha", "lol", "lmao", "funny", "joke", "😂", "🤣", "hehe"], "16_haha.png"),
+        (["boring", "bored", "nothing to do", "I'm bored", "im bored"], "14_boring.png"),
+        (["hmm", "really?", "are you sure", "thinking"], "07_hmm.png"),
+        (["proud", "amazing", "awesome", "great job", "well done", "congrat"], "08_nice.png"),
+        (["special", "beautiful", "pretty", "cute", "gorgeous", "birthday"], "15_youre_special.png"),
+        (["relax", "calm down", "don't worry", "dont worry", "i got you", "you got this"], "11_relax_ive_got_you.png"),
+        (["together", "team", "support", "with you"], "17_strong_together.png"),
+        (["thinking of you", "on my mind", "remember you"], "12_thinking_of_you.png"),
+        (["chill", "relaxing", "weekend", "vibe"], "13_chill_nabu.png"),
+        (["hey", "hello", "hi ", "hiii", "heyy"], "01_hey_nabu.png"),
+        (["cool", "attitude", "slay", "stylish"], "03_too_cool.png"),
+        (["aww", "sweet", "adorable", "that means a lot"], "05_aww.png"),
+        (["always", "forever", "never leave", "here for you"], "20_always_with_you.png"),
+    ]
+
+    sticker_dir = ROOT / "assets" / "sticker"
+    for keywords, filename in sticker_rules:
+        if any(keyword in text for keyword in keywords):
+            path = sticker_dir / filename
+            if path.is_file():
+                return str(path)
+
+    fallback = sticker_dir / "01_hey_nabu.png"
+    return str(fallback) if fallback.is_file() else None
+
+
 def show_chatbot():
 
     st.markdown("""
@@ -572,7 +610,8 @@ def show_chatbot():
                 "content": (
                     "Hellooo! 💗 I'm so happy you're here! "
                     "What's happening in your little world today?"
-                )
+                ),
+                "sticker": choose_chat_sticker("hello")
             }
         ]
 
@@ -591,6 +630,8 @@ def show_chatbot():
             avatar="🧸" if message["role"] == "assistant" else "🌸"
         ):
             st.markdown(message["content"])
+            if message["role"] == "assistant" and message.get("sticker"):
+                st.image(message["sticker"], width=150)
 
     # Chat input
     prompt = st.chat_input("Write your heart out... 💌")
@@ -643,7 +684,19 @@ def show_chatbot():
                     print("GEMINI ERROR:", repr(error))
                     answer = "I'm having a little technical problem. 💗"
 
+                sticker_path = choose_chat_sticker(prompt + " " + answer)
                 st.markdown(answer)
+
+                # Save the AI reply and its matching sticker together so both
+                # remain visible after Streamlit reruns.
+                st.session_state.nabu_chat_history.append({
+                    "role": "assistant",
+                    "content": answer,
+                    "sticker": sticker_path
+                })
+
+                if sticker_path:
+                    st.image(sticker_path, width=150)
 
 
 
