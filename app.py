@@ -626,7 +626,7 @@ in a style inspired by Yogesh, not Yogesh himself.
                 conversation="\n".join(f'{m["role"]}: {m["content"]}' for m in recent)
                 # Use a current fast Flash model and keep replies concise for a chat experience.
                 response=client.models.generate_content(
-                    model="gemini-3.8-flash",
+                    model="gemini-3.5-flash",
                     contents=system_prompt+"\n\nConversation:\n"+conversation,
                     config={
                         "temperature": 0.8,
