@@ -105,6 +105,7 @@ def find_music_file():
 
 
 MUSIC_FILE = find_music_file()
+VIDEO_URL = "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260314_131748_f2ca2a28-fed7-44c8-b9a9-bd9acdd5ec31.mp4"
 
 ENGINE_JS = r"""
 (function () {
@@ -114,6 +115,7 @@ ENGINE_JS = r"""
   /* ---------- styles ---------- */
   var style = doc.createElement("style");
   style.textContent =
+    "#nabu-video{position:fixed;left:0;top:0;width:100vw;height:100vh;object-fit:cover;z-index:-1;pointer-events:none}" +
     "#nabu-fx{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:9990}" +
     "#nabu-music{position:fixed;right:18px;bottom:18px;z-index:9999;width:50px;height:50px;border-radius:50%;" +
     "border:1px solid rgba(255,255,255,.55);background:linear-gradient(145deg,#e04a62,#a4161f);color:#fff;" +
@@ -401,9 +403,30 @@ ENGINE_JS = r"""
     if (M.enabled && M.wanted && !M.on && !M.paused) startMusic();
   }, true);
 
+  /* ---------- fullscreen looping background video ---------- */
+  var vid = null;
+  function ensureVideo(url) {
+    if (vid) return;
+    vid = doc.createElement("video");
+    vid.id = "nabu-video";
+    vid.src = url;
+    vid.autoplay = true; vid.loop = true; vid.muted = true; vid.defaultMuted = true; vid.playsInline = true;
+    vid.setAttribute("playsinline", ""); vid.setAttribute("muted", "");
+    doc.body.insertBefore(vid, doc.body.firstChild);
+    var pr = vid.play();
+    if (pr && pr.catch) pr.catch(function () {});
+  }
+
   /* ---------- entry point called from Streamlit on every rerun ---------- */
   function configure(cfg) {
     if (!cfg) return;
+    if (cfg.video) ensureVideo(cfg.video);
+    if (cfg.scroll) {
+      setTimeout(function () {
+        var el = doc.getElementById(cfg.scroll);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 600);
+    }
     var f = cfg.fx;
     if (f && f.key !== key) {              // only react when the scene actually changes
       key = f.key;
@@ -428,9 +451,9 @@ ENGINE_JS = r"""
 """
 
 
-def show_fx(fx, music):
-    """Starts / updates the petal storm and music. Safe to call on every rerun."""
-    cfg = {"fx": fx, "music": music}
+def show_fx(fx, music, scroll=None):
+    """Starts / updates video, petals and music. Safe to call on every rerun."""
+    cfg = {"fx": fx, "music": music, "video": VIDEO_URL, "scroll": scroll}
     components.html(
         f"""<script>
 (function () {{
@@ -462,82 +485,73 @@ HEARTS = "".join(
 st.markdown(
     """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500&display=swap');
 
-html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
-
-.stApp {
-    background:
-        radial-gradient(circle at 8% 4%, #ffdce7 0, transparent 32%),
-        radial-gradient(circle at 92% 18%, #ffe9d6 0, transparent 30%),
-        radial-gradient(circle at 50% 100%, #f7d9e6 0, transparent 40%),
-        #fdf1ee;
-    color: #4a2236;
+:root {
+    --font-display: 'Instrument Serif', serif;
+    --font-body: 'Inter', sans-serif;
+    --background: 201 100% 13%;
+    --foreground: 0 0% 100%;
+    --muted-foreground: 240 4% 66%;
+    --primary: 0 0% 100%;
+    --primary-foreground: 0 0% 4%;
+    --secondary: 0 0% 10%;
+    --muted: 0 0% 10%;
+    --accent: 0 0% 10%;
+    --border: 0 0% 18%;
+    --input: 0 0% 18%;
 }
 
-header[data-testid="stHeader"] { background: transparent; }
+/* deep navy fallback; the looping video sits just above it (z-index -1) */
+html, body { background: hsl(var(--background)) !important; }
+html, body, [class*="css"], .stApp { font-family: var(--font-body); color: hsl(var(--foreground)); }
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"], [data-testid="stBottom"],
+[data-testid="stBottomBlockContainer"], .main { background: transparent !important; }
 #MainMenu, footer { visibility: hidden; }
+.block-container { max-width: 1120px; padding-top: 1.2rem; padding-bottom: 4rem; }
 
-.block-container { max-width: 1100px; padding-top: 1.5rem; padding-bottom: 4rem; }
+[data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"], .stMarkdown p { color: hsl(var(--muted-foreground)); }
+h1, h2, h3 {
+    font-family: var(--font-display) !important; font-weight: 400 !important;
+    color: #fff !important; letter-spacing: -.5px;
+}
+h2 { font-size: 2.7rem !important; margin-top: 1.2rem; }
+h3 { font-size: 1.9rem !important; }
 
-h1, h2, h3 { font-family: 'Playfair Display', serif !important; color: #4a2236 !important; }
+/* ---------- liquid glass ---------- */
+.liquid-glass, .soft-card, .gate, .stButton > button, button[data-testid^="stBaseButton"],
+div[data-testid="stChatMessage"] {
+    background: rgba(255, 255, 255, 0.01);
+    background-blend-mode: luminosity;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    border: none;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1);
+    position: relative;
+    overflow: hidden;
+}
+.liquid-glass::before, .soft-card::before, .gate::before, .stButton > button::before,
+button[data-testid^="stBaseButton"]::before, div[data-testid="stChatMessage"]::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.4px;
+    background: linear-gradient(180deg,
+        rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.15) 20%,
+        rgba(255,255,255,0) 40%, rgba(255,255,255,0) 60%,
+        rgba(255,255,255,0.15) 80%, rgba(255,255,255,0.45) 100%);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+}
 
-/* floating hearts (behind everything, never clickable) */
-.fh {
-    position: fixed; bottom: -40px; z-index: 0; pointer-events: none;
-    color: rgba(220, 30, 55, .32);
-    animation: rise linear infinite;
-}
-@keyframes rise {
-    0%   { transform: translateY(0) rotate(0deg); opacity: 0; }
-    10%  { opacity: 1; }
-    90%  { opacity: 1; }
-    100% { transform: translateY(-112vh) rotate(40deg); opacity: 0; }
-}
-
-/* the invisible iframe that starts the petals + music */
-div[data-testid="stElementContainer"]:has(iframe[height="0"]),
-.element-container:has(iframe[height="0"]) {
-    position: absolute; width: 0; height: 0; margin: 0; overflow: hidden; opacity: 0;
-}
-
-/* hero */
-.hero {
-    position: relative; z-index: 1; text-align: center;
-    padding: 70px 24px 58px; margin-bottom: 22px; border-radius: 32px;
-    background: linear-gradient(135deg, rgba(255,255,255,.75), rgba(255,236,242,.85));
-    border: 1px solid #f3d3df;
-    box-shadow: 0 18px 50px rgba(209, 51, 74, .12);
-}
-.hero h1 {
-    font-size: clamp(40px, 7vw, 74px); line-height: 1.05; margin: 0;
-    letter-spacing: -1.5px;
-    background: linear-gradient(100deg, #4a2236 10%, #d1334a 50%, #c9a15a 90%);
-    background-size: 200% auto;
-    -webkit-background-clip: text; background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: shine 7s linear infinite;
-}
-@keyframes shine { to { background-position: 200% center; } }
-.hero p { color: #8a6377; font-size: 18px; margin: 16px 0 0; }
-
-/* gate (first screen) */
-.gate {
-    position: relative; z-index: 1; text-align: center;
-    max-width: 640px; margin: 7vh auto 0; padding: 56px 34px 44px;
-    border-radius: 34px;
-    background: linear-gradient(160deg, rgba(255,255,255,.9), rgba(255,233,240,.92));
-    border: 1px solid #f1cddb;
-    box-shadow: 0 24px 70px rgba(209, 51, 74, .18);
-}
-.gate .seal {
-    font-size: 108px; line-height: 1; margin: 0 auto 14px; width: fit-content;
-    background: linear-gradient(145deg, #ff6b7d 0%, #e0102d 50%, #99001a 100%);
-    -webkit-background-clip: text; background-clip: text;
-    -webkit-text-fill-color: transparent;
-    filter: drop-shadow(0 12px 18px rgba(200, 16, 46, .45));
-    animation: heartbeat 1.7s ease-in-out infinite;
-}
+/* ---------- animations ---------- */
+@keyframes fade-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+.animate-fade-rise { animation: fade-rise 0.8s ease-out both; }
+.animate-fade-rise-delay { animation: fade-rise 0.8s ease-out 0.2s both; }
+.animate-fade-rise-delay-2 { animation: fade-rise 0.8s ease-out 0.4s both; }
 @keyframes heartbeat {
     0%, 100% { transform: scale(1); }
     14% { transform: scale(1.16); }
@@ -545,65 +559,127 @@ div[data-testid="stElementContainer"]:has(iframe[height="0"]),
     42% { transform: scale(1.11); }
     70% { transform: scale(1); }
 }
-@keyframes beat { 0%,100% { transform: scale(1); } 50% { transform: scale(1.09); } }
-.gate h1 { font-size: clamp(28px, 5vw, 40px); margin: 0 0 18px; line-height: 1.2; }
-.gate p { font-family: 'Playfair Display', serif; font-style: italic; font-size: 18px; line-height: 1.9; color: #7a5568; margin: 0; }
+
+/* floating hearts */
+.fh { position: fixed; bottom: -40px; z-index: 0; pointer-events: none; color: rgba(255, 70, 100, .3); animation: rise linear infinite; }
+@keyframes rise {
+    0%   { transform: translateY(0) rotate(0deg); opacity: 0; }
+    10%  { opacity: 1; }
+    90%  { opacity: 1; }
+    100% { transform: translateY(-112vh) rotate(40deg); opacity: 0; }
+}
+
+/* ---------- nav bar (the tab list becomes the glass nav) ---------- */
+.stTabs [data-baseweb="tab-list"] {
+    position: relative; max-width: 1120px; margin: 0 auto 10px; padding: 12px 18px 12px 30px;
+    gap: 4px; align-items: center; border-bottom: none; border-radius: 999px;
+    background: rgba(255,255,255,.01); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.1);
+}
+.stTabs [data-baseweb="tab-list"]::before {
+    content: "Nabuverse®"; margin-right: auto; color: #fff;
+    font-family: var(--font-display); font-size: 30px; letter-spacing: -.5px; white-space: nowrap;
+}
+.stTabs [data-baseweb="tab-list"]::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.4px; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255,255,255,.45) 0%, rgba(255,255,255,.15) 20%,
+        rgba(255,255,255,0) 40%, rgba(255,255,255,0) 60%, rgba(255,255,255,.15) 80%, rgba(255,255,255,.45) 100%);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.stTabs [data-baseweb="tab"] {
+    background: transparent; border: none; padding: 6px 14px; height: auto;
+    color: hsl(var(--muted-foreground)); font-size: 14px; transition: color .2s;
+}
+.stTabs [data-baseweb="tab"]:hover { color: #fff; }
+.stTabs [aria-selected="true"] { color: #fff !important; background: transparent !important; }
+.stTabs [data-baseweb="tab"] p { color: inherit; }
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
+
+/* ---------- hero ---------- */
+.hero { position: relative; z-index: 1; text-align: center; padding: 90px 24px 10px; max-width: 1100px; margin: 0 auto; }
+.hero .heart {
+    display: inline-block; font-size: 46px; line-height: 1; margin-bottom: 18px;
+    background: linear-gradient(145deg, #ff6b7d 0%, #e0102d 50%, #99001a 100%);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 14px rgba(255,40,80,.75));
+    animation: heartbeat 1.7s ease-in-out infinite;
+}
+.hero h1 {
+    font-size: clamp(48px, 9vw, 96px) !important; line-height: .95 !important; letter-spacing: -2.46px !important;
+    max-width: 1000px; margin: 0 auto !important; padding: 0 !important; color: #fff !important;
+    animation: fade-rise 0.8s ease-out both;
+}
+.hero h1 em { font-style: normal; color: hsl(var(--muted-foreground)); }
+.hero p {
+    color: hsl(var(--muted-foreground)); font-size: 18px; max-width: 640px;
+    margin: 32px auto 0; line-height: 1.7; animation: fade-rise 0.8s ease-out 0.2s both;
+}
+
+/* ---------- opening gate ---------- */
+.gate {
+    z-index: 1; text-align: center; max-width: 660px; margin: 7vh auto 0;
+    padding: 56px 34px 46px; border-radius: 36px; background: rgba(255,255,255,.04);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.gate .seal {
+    font-size: 108px; line-height: 1; margin: 0 auto 14px; width: fit-content;
+    background: linear-gradient(145deg, #ff6b7d 0%, #e0102d 50%, #99001a 100%);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 20px rgba(255,40,80,.8)) drop-shadow(0 10px 16px rgba(120,0,20,.6));
+    animation: heartbeat 1.7s ease-in-out infinite;
+}
+.gate h1 {
+    font-size: clamp(36px, 6vw, 58px) !important; line-height: 1 !important; letter-spacing: -1.5px !important;
+    margin: 0 0 22px !important; padding: 0 !important;
+}
+.gate p { font-family: var(--font-display); font-style: italic; font-size: 23px; line-height: 1.6; color: rgba(255,255,255,.78) !important; margin: 0; }
 .gate .l { display: block; opacity: 0; animation: lineIn 1.1s ease forwards; }
 .gate .l:nth-child(1) { animation-delay: .6s; }
 .gate .l:nth-child(2) { animation-delay: 1.9s; }
 .gate .l:nth-child(3) { animation-delay: 3.4s; }
 .gate .l:nth-child(4) { animation-delay: 4.7s; }
 @keyframes lineIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.sound-note { text-align: center; color: hsl(var(--muted-foreground)); font-size: 14px; margin-top: 12px; position: relative; z-index: 1; }
 
-/* cards */
+/* ---------- cards ---------- */
 .soft-card {
-    position: relative; z-index: 1;
-    background: rgba(255,255,255,.8); border: 1px solid #f3d6e1;
-    border-radius: 24px; padding: 26px 28px;
-    box-shadow: 0 10px 30px rgba(120, 60, 85, .07);
-    color: #6b4b5c; line-height: 1.75;
+    z-index: 1; border-radius: 28px; padding: 28px 32px; background: rgba(255,255,255,.04);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: rgba(255,255,255,.82); line-height: 1.75;
 }
+.soft-card b { color: #fff; }
 .soft-card h3 { margin-top: 0; }
 
-/* buttons */
-.stButton > button {
-    border-radius: 999px; border: 1px solid #ecc3d3; background: #fff;
-    color: #a8263f; font-weight: 600; padding: .55rem 1.4rem;
-    transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+/* ---------- buttons: glass pills ---------- */
+.stButton > button, button[data-testid^="stBaseButton"] {
+    border-radius: 999px; padding: .6rem 1.7rem; font-weight: 500;
+    transition: transform .2s ease;
 }
-.stButton > button:hover {
-    transform: translateY(-2px); border-color: #d1334a; color: #d1334a;
-    box-shadow: 0 8px 20px rgba(209, 51, 74, .2);
-}
+.stButton > button, .stButton > button p, button[data-testid^="stBaseButton"], button[data-testid^="stBaseButton"] p { color: #fff !important; }
+.stButton > button:hover, button[data-testid^="stBaseButton"]:hover { transform: scale(1.03); }
 .stButton > button[kind="primary"], button[data-testid="stBaseButton-primary"] {
-    background: linear-gradient(135deg, #e04a62, #b3203a); color: #fff; border: none;
-    box-shadow: 0 10px 26px rgba(179, 32, 58, .35);
+    background: rgba(225, 30, 60, .3) !important; padding: 1.05rem 3.4rem; font-size: 1rem;
 }
-.stButton > button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover { color: #fff; }
 
-/* tabs */
-.stTabs [data-baseweb="tab-list"] { gap: 8px; justify-content: center; border-bottom: none; }
-.stTabs [data-baseweb="tab"] {
-    background: rgba(255,255,255,.7); border: 1px solid #f0d3df;
-    border-radius: 999px; padding: 8px 22px; color: #8a6377;
-}
-.stTabs [aria-selected="true"] { background: #d1334a !important; color: #fff !important; border-color: #d1334a; }
-.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
-
-/* chat */
-div[data-testid="stChatMessage"] {
-    background: rgba(255,255,255,.85); border: 1px solid #f3d6e1;
-    border-radius: 20px; padding: 14px; margin-bottom: 10px;
-}
+/* ---------- chat ---------- */
+div[data-testid="stChatMessage"] { background: rgba(255,255,255,.04); border-radius: 22px; padding: 14px; margin-bottom: 10px; }
+div[data-testid="stChatMessage"] p { color: rgba(255,255,255,.9); }
+[data-testid="stChatInput"] { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; }
+[data-testid="stChatInput"] textarea { color: #fff; background: transparent; }
 .chat-head { text-align: center; margin-bottom: 18px; }
-.chat-head .bear { font-size: 52px; animation: beat 2.4s ease-in-out infinite; display: inline-block; }
+.chat-head .bear { font-size: 52px; display: inline-block; animation: heartbeat 2.4s ease-in-out infinite; }
 .chat-head h3 { margin: 6px 0 4px; }
-.chat-head p { color: #8a6377; margin: 0; }
+.chat-head p { margin: 0; }
 
-.counter-note { text-align: center; color: #8a6377; margin: 0 0 6px; }
+/* the invisible iframe that starts the video, petals and music */
+div[data-testid="stElementContainer"]:has(iframe[height="0"]),
+.element-container:has(iframe[height="0"]) {
+    position: absolute; width: 0; height: 0; margin: 0; overflow: hidden; opacity: 0;
+}
 
 @media (prefers-reduced-motion: reduce) {
-    .fh, .hero h1, .gate .seal, .chat-head .bear { animation: none; }
+    .fh, .hero h1, .hero .heart, .gate .seal, .chat-head .bear { animation: none; }
     .gate .l { opacity: 1; animation: none; }
 }
 </style>
@@ -746,16 +822,17 @@ def show_countdown():
     components.html(
         """
 <!DOCTYPE html><html><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=DM+Sans:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:transparent;font-family:'DM Sans',sans-serif;text-align:center}
+body{margin:0;background:transparent;font-family:'Inter',sans-serif;text-align:center}
 .row{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;padding:6px 0}
-.box{min-width:92px;padding:16px 10px 12px;border-radius:22px;background:rgba(255,255,255,.85);
-  border:1px solid #f3d6e1;box-shadow:0 10px 26px rgba(120,60,85,.09)}
-.num{font-family:'Playfair Display',serif;font-size:42px;color:#d1334a;line-height:1}
-.lab{font-size:13px;color:#8a6377;margin-top:8px}
-.msg{font-family:'Playfair Display',serif;font-size:34px;color:#d1334a;padding:18px 0}
-.cap{color:#8a6377;font-size:15px;margin-bottom:10px}
+.box{min-width:96px;padding:18px 10px 14px;border-radius:26px;background:rgba(255,255,255,.04);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.16);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.12)}
+.num{font-family:'Instrument Serif',serif;font-size:50px;color:#fff;line-height:1}
+.lab{font-size:13px;color:#a1a1aa;margin-top:8px}
+.msg{font-family:'Instrument Serif',serif;font-size:40px;color:#ff6b81;padding:18px 0}
+.cap{color:#a1a1aa;font-size:15px;margin-bottom:10px}
 </style></head><body>
 <div class="cap" id="cap">Until your birthday</div>
 <div class="row" id="row">
@@ -797,21 +874,24 @@ def show_reasons():
     components.html(
         """
 <!DOCTYPE html><html><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:8px 4px 16px;background:transparent;font-family:'DM Sans',sans-serif}
+body{margin:0;padding:8px 4px 16px;background:transparent;font-family:'Inter',sans-serif}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .flip{height:150px;perspective:900px;cursor:pointer;outline:none}
 .in{position:relative;width:100%;height:100%;transition:transform .7s cubic-bezier(.2,.8,.2,1);transform-style:preserve-3d}
 .flip.on .in,.flip:focus-visible .in{transform:rotateY(180deg)}
-.f{position:absolute;inset:0;border-radius:22px;backface-visibility:hidden;display:flex;
+.f{position:absolute;inset:0;border-radius:26px;backface-visibility:hidden;display:flex;
   flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px}
-.front{background:linear-gradient(145deg,#e04a62,#b3203a);color:#fff;box-shadow:0 12px 28px rgba(166,63,95,.32)}
-.front span{font-family:'Playfair Display',serif;font-size:21px}
-.front small{margin-top:10px;opacity:.75;font-size:12px}
-.back{background:#fff;color:#6b4b5c;border:1px solid #f0cfdc;transform:rotateY(180deg);
-  font-size:15px;line-height:1.6;box-shadow:0 12px 28px rgba(120,60,85,.12)}
+.front{background:linear-gradient(145deg,rgba(224,48,72,.45),rgba(150,10,35,.55));
+  border:1px solid rgba(255,255,255,.22);color:#fff;
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.18),0 12px 28px rgba(0,0,0,.25)}
+.front span{font-family:'Instrument Serif',serif;font-size:27px;letter-spacing:-.3px}
+.front small{margin-top:10px;opacity:.7;font-size:12px}
+.back{background:rgba(255,255,255,.08);color:#e4e4e7;border:1px solid rgba(255,255,255,.2);
+  transform:rotateY(180deg);font-size:15px;line-height:1.6;
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.12),0 12px 28px rgba(0,0,0,.25)}
 @media(max-width:650px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.flip{height:165px}}
 @media(prefers-reduced-motion:reduce){.in{transition:none}}
 </style></head><body><div class="grid">"""
@@ -959,22 +1039,6 @@ def show_chatbot():
 # ==================================================
 
 if not st.session_state.get("nabu_entered"):
-    st.markdown(
-        """
-<style>
-.stApp { background: radial-gradient(circle at 50% 22%, #3b1027 0%, #1b0713 52%, #0a0309 100%) !important; }
-.gate { background: linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,120,160,.06)) !important;
-        border: 1px solid rgba(255,150,185,.28) !important;
-        box-shadow: 0 30px 90px rgba(0,0,0,.55), 0 0 60px rgba(255,60,110,.12) !important; }
-.gate h1 { color: #ffe3ec !important; }
-.gate p { color: #f6c9d8 !important; }
-.gate .seal { filter: drop-shadow(0 0 20px rgba(255,40,80,.8)) drop-shadow(0 10px 16px rgba(120,0,20,.6)) !important; }
-.fh { color: rgba(255, 70, 100, .28) !important; }
-.sound-note { text-align: center; color: #d9a3b7; font-size: 14px; margin-top: 12px; position: relative; z-index: 1; }
-</style>
-""",
-        unsafe_allow_html=True,
-    )
     show_fx(
         {"key": "gate", "mode": "night", "count": 260},
         {"file": MUSIC_FILE, "enabled": False},
@@ -1008,19 +1072,10 @@ if not st.session_state.get("nabu_entered"):
 # MAIN SITE
 # ==================================================
 
-st.markdown(
-    f"""
-<div class="hero">
-    <h1>Welcome to Nabuverse ♡</h1>
-    <p>Memories, smiles, little surprises, and you.</p>
-</div>
-""",
-    unsafe_allow_html=True,
-)
-
 show_fx(
-    {"key": "shower", "mode": "day", "count": 130, "duration": 14000, "rest": 18},
+    {"key": "shower", "mode": "night", "count": 200, "duration": 16000, "rest": 45},
     {"file": MUSIC_FILE, "enabled": True},
+    scroll=st.session_state.pop("nabu_scroll", None),
 )
 
 # Balloons the first time she opens the site on her birthday
@@ -1028,9 +1083,28 @@ if date.today() == BIRTHDAY and not st.session_state.get("nabu_celebrated"):
     st.session_state["nabu_celebrated"] = True
     st.balloons()
 
-home, memories, chat = st.tabs(["🏡 Home", "📸 Memories", "💬 Chat with me"])
+home, memories, chat = st.tabs(["Home", "Memories", "Chat"])
 
 with home:
+    st.markdown(
+        f"""
+<div class="hero">
+    <div class="heart">♥</div>
+    <h1>Where <em>memories</em> bloom, and love rises <em>through the silence.</em></h1>
+    <p>A little universe made for {html.escape(HER_NAME)}: every photograph, every laugh, every quiet
+    moment worth keeping. Take your time. This place is yours.</p>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
+    st.write("")
+    _, cta, _ = st.columns([1, 1, 1])
+    with cta:
+        if st.button("Begin Journey", type="primary", use_container_width=True, key="hero_cta"):
+            st.session_state["nabu_letter_open"] = True
+            st.session_state["nabu_scroll"] = "letter-anchor"
+            st.rerun()
+    st.write("")
     show_countdown()
 
     st.markdown("## Made of little things")
@@ -1051,6 +1125,7 @@ with home:
     st.caption("Tap a card to flip it.")
     show_reasons()
 
+    st.markdown('<div id="letter-anchor"></div>', unsafe_allow_html=True)
     st.markdown("## A letter for you")
     if st.session_state.get("nabu_letter_open"):
         show_letter()
@@ -1073,7 +1148,7 @@ with chat:
     show_chatbot()
 
 st.markdown(
-    "<p style='text-align:center;color:#a17b8d;margin-top:40px;position:relative;z-index:1'>"
+    "<p style='text-align:center;color:#a1a1aa;margin-top:40px;position:relative;z-index:1'>"
     "Made with a little code and a lot of heart ♡</p>",
     unsafe_allow_html=True,
 )
