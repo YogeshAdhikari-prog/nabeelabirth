@@ -12,7 +12,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 import fitz  # PyMuPDF
 from PIL import Image, UnidentifiedImageError
-from google import genai
+from openai import OpenAI
 
 
 # --------------------------------------------------
@@ -461,16 +461,14 @@ def show_motion_memories(photos):
 # ==========================================
 
 
-def get_gemini_client():
+def get_openai_client():
     try:
-        api_key = st.secrets.get("GEMINI_API_KEY", "")
+        api_key = st.secrets.get("OPENAI_API_KEY", "")
         if not api_key:
             return None
-
-        return genai.Client(api_key=api_key)
-
+        return OpenAI(api_key=api_key)
     except Exception as e:
-        st.error(f"Gemini connection error: {e}")
+        st.error(f"OpenAI connection error: {e}")
         return None
 
 def choose_chat_sticker(text):
@@ -586,9 +584,9 @@ def show_chatbot():
     st.markdown('<div class="wa-title">💬 A little chat with Yogesh</div>', unsafe_allow_html=True)
     st.markdown('<div class="wa-subtitle">A familiar chat feel, with an AI replying in his playful, caring vibe.</div>', unsafe_allow_html=True)
 
-    client = get_gemini_client()
+    client = get_openai_client()
     if client is None:
-        st.warning("Chat is unavailable right now. Add GEMINI_API_KEY in Streamlit Cloud → Settings → Secrets.")
+        st.warning("Chat is unavailable right now. Add OPENAI_API_KEY in Streamlit Cloud → Settings → Secrets.")
         return
 
     if "nabu_chat_history" not in st.session_state:
@@ -625,22 +623,20 @@ in a style inspired by Yogesh, not Yogesh himself.
 """
                 recent=st.session_state.nabu_chat_history[-16:]
                 conversation="\n".join(f'{m["role"]}: {m["content"]}' for m in recent)
-                # Use a current fast Flash model and keep replies concise for a chat experience.
-                response=client.models.generate_content(
-                    model="gemini-3.5-flash",
-                    contents=system_prompt+"\n\nConversation:\n"+conversation,
-                    config={
-                        "temperature": 0.8,
-                        "max_output_tokens": 220,
-                    },
+                response = client.responses.create(
+                    model="gpt-4o-mini",
+                    instructions=system_prompt,
+                    input=conversation,
+                    temperature=0.8,
+                    max_output_tokens=220,
                 )
-                answer=(response.text or "").strip() or "I'm here, tell me more 💗"
+                answer = (response.output_text or "").strip() or "I'm here, tell me more 💗"
             except Exception as error:
                 # Keep the exact API status/message visible so quota, key and model
                 # problems can be diagnosed instead of hiding them behind one fallback.
                 error_details = f"{type(error).__name__}: {error}"
-                st.error(f"Gemini API failed — {error_details}")
-                print("GEMINI API ERROR:", repr(error))
+                st.error(f"OpenAI API failed — {error_details}")
+                print("OPENAI API ERROR:", repr(error))
                 answer="My reply couldn't reach you just now. Please try once more in a moment. 💗"
 
             sticker=choose_chat_sticker(prompt+" "+answer)
