@@ -591,7 +591,7 @@ def show_chatbot():
 
     # Keep the last API error visible after Streamlit reruns the app.
     if st.session_state.get("nabu_gemini_error"):
-        st.error(f"Gemini API failed — {st.session_state.nabu_openai_error}")
+        st.error(f"Gemini API failed — {st.session_state.nabu_gemini_error}")
 
     if "nabu_chat_history" not in st.session_state:
         st.session_state.nabu_chat_history = [{
@@ -635,13 +635,13 @@ in a style inspired by Yogesh, not Yogesh himself.
                         "max_output_tokens": 220,
                     },
                 )
-                st.session_state.nabu_openai_error = None
+                st.session_state.nabu_gemini_error = None
                 answer = (response.text or "").strip() or "I'm here, tell me more 💗"
             except Exception as error:
                 # Keep the exact API status/message visible so quota, key and model
                 # problems can be diagnosed instead of hiding them behind one fallback.
                 error_details = f"{type(error).__name__}: {error}"
-                st.session_state.nabu_openai_error = error_details
+                st.session_state.nabu_gemini_error = error_details
                 print("GEMINI API ERROR:", repr(error))
                 answer="My reply couldn't reach you just now. Please try once more in a moment. 💗"
 
