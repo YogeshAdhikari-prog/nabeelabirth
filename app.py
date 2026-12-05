@@ -1018,15 +1018,19 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     .photo-frame {
         width: 100%;
-        height: clamp(280px, 34vw, 440px);
-        aspect-ratio: 5 / 4;
+        min-height: 280px;
+        max-height: 520px;
         background: #f5efe6;
         overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
     }
     .photo-frame img {
         width: 100%;
-        height: 100%;
-        object-fit: cover;
+        height: auto;
+        max-height: 520px;
+        object-fit: contain;
         display: block;
     }
     .memory-note {
@@ -1181,7 +1185,8 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         .paper-page:last-child { border-radius: 0 0 12px 12px; }
         .photo-layout { grid-template-columns: 1fr; }
         .memory-card { max-width: 100%; }
-        .photo-frame { height: clamp(250px, 68vw, 380px); }
+        .photo-frame { min-height: 220px; max-height: 420px; }
+        .photo-frame img { max-height: 420px; }
         .memory-note { min-height: 180px; font-size: 15px; line-height: 30px; }
         .turning-page { display: none !important; }
     }
