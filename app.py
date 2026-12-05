@@ -850,15 +850,17 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         if not data_uri:
             continue
 
-        title = path.stem.replace("_", " ").replace("-", " ").title()
+        # Never expose technical PDF/cache filenames in the scrapbook.
+        title = f"Little memory {len(photo_items) + 1:02d}"
         note = CAPTIONS.get(path.name, "").strip()
         if not note or note.casefold() in used_notes:
-            base_note = default_notes[len(photo_items) % len(default_notes)]
-            note = f"{base_note} — a little moment from {title or 'our story'}."
-            suffix = 2
-            while note.casefold() in used_notes:
-                note = f"{base_note} — memory number {len(photo_items) + suffix}."
-                suffix += 1
+            note = default_notes[len(photo_items) % len(default_notes)]
+
+        # Add a distinct handwritten-style memory number to EVERY note.
+        # This guarantees uniqueness even when captions or fallback text repeat.
+        note = f"{note.rstrip(' .')}  ·  Memory {len(photo_items) + 1:02d}"
+        while note.casefold() in used_notes:
+            note = f"{note} ✿"
         used_notes.add(note.casefold())
 
         photo_items.append({
@@ -889,7 +891,6 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
                     <img src="{item['image']}" alt="{safe_name}">
                 </div>
                 <div class="memory-note">{safe_note}</div>
-                <div class="memory-name">{safe_name}</div>
             </div>
             """
 
@@ -941,7 +942,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         position: relative;
         display: flex;
         width: 100%;
-        min-height: 620px;
+        min-height: 760px;
         border-radius: 12px;
         box-shadow: 0 22px 55px rgba(0, 0, 0, 0.35);
         transform-style: preserve-3d;
@@ -949,8 +950,8 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     .paper-page {
         position: relative;
         width: 50%;
-        min-height: 540px;
-        padding: 30px 28px 48px;
+        min-height: 760px;
+        padding: 34px 34px 58px;
         overflow: hidden;
         background-color: #fffaf2;
         background-image: radial-gradient(#dfd0c0 0.75px, transparent 0.75px);
@@ -977,11 +978,16 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         grid-template-columns: minmax(0, 1fr);
         align-items: start;
         gap: 18px;
+        width: 100%;
         max-width: 100%;
+        padding: 0 12px;
     }
     .memory-card {
         position: relative;
-        padding: 14px 14px 18px;
+        width: 100%;
+        max-width: 470px;
+        margin: 0 auto;
+        padding: 20px 20px 26px;
         background: #ffffff;
         border: 1px solid #efe5da;
         box-shadow: 0 6px 18px rgba(43, 24, 30, 0.12);
@@ -1012,8 +1018,8 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     .photo-frame {
         width: 100%;
-        aspect-ratio: 4 / 3;
-        max-height: 390px;
+        height: clamp(280px, 34vw, 440px);
+        aspect-ratio: 5 / 4;
         background: #f5efe6;
         overflow: hidden;
     }
@@ -1024,13 +1030,23 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         display: block;
     }
     .memory-note {
-        margin-top: 12px;
+        margin-top: 20px;
+        min-height: 196px;
+        padding: 2px 8px 0;
         color: #2b181e;
         font-family: 'Playfair Display', serif;
-        font-size: 13px;
-        line-height: 1.5;
+        font-size: 16px;
+        line-height: 32px;
         font-style: italic;
+        text-align: left;
         overflow-wrap: anywhere;
+        background-image: repeating-linear-gradient(
+            to bottom,
+            transparent 0,
+            transparent 30px,
+            rgba(190, 166, 148, 0.42) 30px,
+            rgba(190, 166, 148, 0.42) 31px
+        );
     }
     .memory-name {
         color: #664d53;
@@ -1073,7 +1089,7 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
         top: 0;
         width: 50%;
         height: 100%;
-        min-height: 620px;
+        min-height: 760px;
         z-index: 5;
         overflow: hidden;
         background: #fffaf2;
@@ -1160,10 +1176,13 @@ def build_gallery_html(photos: tuple[str, ...]) -> str:
     }
     @media (max-width: 680px) {
         .book { flex-direction: column; min-height: auto; }
-        .paper-page { width: 100%; min-height: 520px; }
+        .paper-page { width: 100%; min-height: 700px; padding: 28px 20px 54px; }
         .paper-page:first-child { border-radius: 12px 12px 0 0; }
         .paper-page:last-child { border-radius: 0 0 12px 12px; }
         .photo-layout { grid-template-columns: 1fr; }
+        .memory-card { max-width: 100%; }
+        .photo-frame { height: clamp(250px, 68vw, 380px); }
+        .memory-note { min-height: 180px; font-size: 15px; line-height: 30px; }
         .turning-page { display: none !important; }
     }
     </style>
@@ -1315,7 +1334,7 @@ def show_memories():
 
     photos = get_all_photos()
     diary_html = build_gallery_html(tuple(str(p) for p in photos))
-    components.html(diary_html, height=780, scrolling=True)
+    components.html(diary_html, height=980, scrolling=True)
 
 
 # ==================================================
