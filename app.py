@@ -554,9 +554,9 @@ def render_whatsapp_chat(history, thinking=False):
                 '</div></div>'
             )
 
-    page = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    page = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"><meta charset="utf-8"><style>
     *{{box-sizing:border-box}}html,body{{margin:0;padding:0;font-family:Arial,sans-serif;background:#f7f0eb}}
-    .shell{{height:440px;display:flex;flex-direction:column;overflow:hidden;background:#f7f0eb}}
+    .shell{{height:630px;width:100%;display:flex;flex-direction:column;overflow:hidden;background:#f7f0eb}}
     .top{{height:66px;flex:0 0 66px;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#a75f7e;color:white}}
     .avatar{{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#f9e6ee;font-size:22px}}
     .identity{{display:flex;flex-direction:column;gap:4px}}.identity strong{{font-size:15px}}.identity small{{font-size:11px;color:#fbeaf1}}
@@ -568,15 +568,16 @@ def render_whatsapp_chat(history, thinking=False):
     .sender{{font-size:10px;font-weight:700;color:#a75f7e;margin-bottom:4px}}.meta{{display:flex;justify-content:flex-end;gap:6px;margin-top:4px;color:#9a8a8d;font-size:9px}}
     .ticks{{color:#4d9caa;font-weight:bold}}.chat-sticker{{display:block;max-width:145px;max-height:145px;object-fit:contain;margin-top:8px;border-radius:9px}}.thinking-gif{{max-width:135px;max-height:105px;object-fit:contain}}
     .empty{{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#806d73;font-size:13px}}
-    @media(max-width:600px){{.shell{{height:410px}}.bubble{{max-width:89%;font-size:13px}}.body{{padding:12px 8px}}}}
+    @media(max-width:600px){{html,body{{width:100vw;max-width:100vw}}.shell{{height:590px;width:100%;border-radius:0}}.top{{height:58px;flex-basis:58px;padding:8px 12px}}.avatar{{width:38px;height:38px;flex-basis:38px}}.identity strong{{font-size:14px}}.identity small{{font-size:10px}}.bubble{{max-width:88%;font-size:14px;padding:10px 11px 7px}}.body{{padding:12px 9px}}.chat-sticker{{max-width:125px;max-height:125px}}}}
     </style></head><body><div class="shell"><div class="top"><div class="avatar">💗</div><div class="identity"><strong>Yogesh's chat corner</strong><small>AI-powered · replies in Yogesh's vibe</small></div></div><div class="body" id="chat"><div class="day">TODAY</div>{''.join(bubbles)}</div></div><script>const c=document.getElementById('chat');c.scrollTop=c.scrollHeight;</script></body></html>"""
-    components.html(page, height=450, scrolling=False)
+    components.html(page, height=650, scrolling=False)
 
 
 def show_chatbot():
     st.markdown("""
     <style>
       .wa-title{text-align:center;color:#a75f7e;font-size:29px;font-weight:800;margin:4px 0 3px}
+      @media(max-width:600px){.block-container{padding:0.45rem 0.35rem 1rem!important;max-width:100%!important}div[data-testid="stTabs"] button{font-size:12px!important;padding:7px 8px!important}.wa-title{font-size:22px;margin:2px 0}.wa-subtitle{font-size:11px;margin:0 0 8px}div[data-testid="stVerticalBlockBorderWrapper"]{padding:0 5px 7px!important;border-radius:14px!important}div[data-testid="stChatInput"] textarea{font-size:16px!important}}
       .wa-subtitle{text-align:center;color:#9b7c89;font-size:13px;margin:0 0 18px}
       div[data-testid="stVerticalBlockBorderWrapper"]{border:1px solid #e8d7de!important;border-radius:18px!important;background:#f7f0eb!important;padding:0 12px 10px!important;box-shadow:0 8px 24px #53304418}
       div[data-testid="stChatInput"]{border:1px solid #dfb2c5;border-radius:15px;background:#fff;box-shadow:0 3px 10px #64374b10;margin-top:0}
