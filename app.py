@@ -85,20 +85,128 @@ for folder in (PHOTO_DIR, PDF_DIR, CACHE_DIR):
 #   gold    #c9a15a   little sparkles
 # ==================================================
 
-def make_flowers(count, once=False):
-    """Flowers that drift down the screen. once=True plays a single shower."""
-    rng = random.Random()
-    petals = []
-    for _ in range(count):
-        flower = rng.choice(["🌸", "🌹", "🌷", "🌺", "🌼", "💮", "🌹"])
-        petals.append(
-            f'<span class="flower{" once" if once else ""}" '
-            f'style="left:{rng.randint(0, 96)}%;font-size:{rng.randint(22, 42)}px;'
-            f"animation-duration:{rng.uniform(7, 12):.1f}s;"
-            f"animation-delay:{rng.uniform(0, 7):.1f}s;"
-            f'--dx:{rng.randint(-90, 90)}px">{flower}</span>'
+# --- FLOWER ART START ---
+import math
+
+FLOWER_DIR = ROOT / "assets" / "flowers"
+FLOWER_DIR.mkdir(parents=True, exist_ok=True)
+
+ROSE_PETAL_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><defs>'
+    '<radialGradient id="g" cx="38%" cy="28%" r="85%">'
+    '<stop offset="0" stop-color="#ff6b7d"/><stop offset=".5" stop-color="#d1122f"/>'
+    '<stop offset="1" stop-color="#6e0014"/></radialGradient></defs>'
+    '<path d="M30 3C45 6 59 30 54 52C50 68 40 78 30 78C20 78 10 68 6 52C1 30 15 6 30 3Z" fill="url(#g)"/>'
+    '<path d="M30 8V74" stroke="#ff9aa8" stroke-opacity=".3" stroke-width="1.2" fill="none"/>'
+    '<path d="M30 20C22 30 16 42 15 56M30 20C38 30 44 42 45 56" stroke="#ff9aa8" '
+    'stroke-opacity=".2" stroke-width="1" fill="none"/>'
+    '<ellipse cx="22" cy="20" rx="9" ry="14" fill="#fff" opacity=".18" transform="rotate(-18 22 20)"/></svg>'
+)
+
+
+def _blossom_svg():
+    petal = "M0 -2C-16 -10 -20 -36 -9 -46L0 -39L9 -46C20 -36 16 -10 0 -2Z"
+    parts = [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><defs>'
+        '<linearGradient id="p" x1="0" y1="1" x2="0" y2="0">'
+        '<stop offset="0" stop-color="#ec5f8d"/><stop offset=".5" stop-color="#ffb6cb"/>'
+        '<stop offset="1" stop-color="#fff0f4"/></linearGradient></defs>'
+    ]
+    for i in range(5):
+        parts.append(
+            f'<g transform="rotate({i * 72})"><path d="{petal}" fill="url(#p)"/>'
+            f'<path d="M0 -4V-32" stroke="#e0527f" stroke-opacity=".35" stroke-width="1"/></g>'
         )
-    return '<div aria-hidden="true">' + "".join(petals) + "</div>"
+    for i in range(10):
+        ang = math.radians(i * 36 + 10)
+        x, y = 15 * math.cos(ang), 15 * math.sin(ang)
+        parts.append(
+            f'<path d="M0 0L{x:.1f} {y:.1f}" stroke="#c2185b" stroke-width=".9"/>'
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="1.8" fill="#f6c445"/>'
+        )
+    parts.append('<circle r="5" fill="#c2185b" opacity=".9"/></svg>')
+    return "".join(parts)
+
+
+def _daisy_svg():
+    parts = [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100"><defs>'
+        '<radialGradient id="c"><stop offset="0" stop-color="#ffe066"/>'
+        '<stop offset="1" stop-color="#f2a900"/></radialGradient></defs>'
+    ]
+    for i in range(14):
+        parts.append(
+            f'<ellipse cx="0" cy="-29" rx="6.2" ry="19" fill="#fff" stroke="#efdbe3" '
+            f'stroke-width=".8" transform="rotate({i * 360 / 14:.1f})"/>'
+        )
+    parts.append('<circle r="12" fill="url(#c)"/><circle r="12" fill="none" stroke="#c98a00" stroke-opacity=".4"/></svg>')
+    return "".join(parts)
+
+
+def _data_uri(svg):
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
+@st.cache_data(show_spinner=False)
+def _load_custom_flowers(stamps):
+    """Transparent PNG/WEBP flower photos from assets/flowers (optional)."""
+    uris = []
+    for path in sorted(FLOWER_DIR.glob("*")):
+        if path.suffix.lower() not in {".png", ".webp"}:
+            continue
+        try:
+            with Image.open(path) as img:
+                img = img.convert("RGBA")
+                img.thumbnail((180, 180))
+                buffer = BytesIO()
+                img.save(buffer, format="PNG", optimize=True)
+            uris.append("data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode())
+        except Exception:
+            continue
+    return uris[:10]
+
+
+_custom = _load_custom_flowers(
+    tuple(f.stat().st_mtime_ns for f in sorted(FLOWER_DIR.glob("*")))
+)
+
+if _custom:  # her own flower photos win
+    FLOWER_ART = {f"fl-c{i}": uri for i, uri in enumerate(_custom)}
+    FLOWER_KINDS = [(name, 1.0, 1) for name in FLOWER_ART]
+else:
+    FLOWER_ART = {
+        "fl-rose": _data_uri(ROSE_PETAL_SVG),
+        "fl-blossom": _data_uri(_blossom_svg()),
+        "fl-daisy": _data_uri(_daisy_svg()),
+    }
+    FLOWER_KINDS = [("fl-rose", 0.75, 5), ("fl-blossom", 1.0, 3.5), ("fl-daisy", 1.0, 1.5)]
+
+FLOWER_STYLE = "<style>" + "".join(
+    f'.{name}{{background:url("{uri}") center/contain no-repeat}}'
+    for name, uri in FLOWER_ART.items()
+) + "</style>"
+# --- FLOWER ART END ---
+
+
+def make_flowers(count, once=False):
+    """Flowers that tumble down the screen. once=True plays a single shower."""
+    rng = random.Random()
+    out = []
+    for _ in range(count):
+        name, aspect, _w = rng.choices(FLOWER_KINDS, weights=[k[2] for k in FLOWER_KINDS])[0]
+        width = rng.randint(30, 54)
+        height = round(width / aspect)
+        out.append(
+            f'<span class="flower{" once" if once else ""}" '
+            f'style="left:{rng.randint(0, 96)}%;width:{width}px;height:{height}px;'
+            f"animation-duration:{rng.uniform(8, 13):.1f}s;"
+            f'animation-delay:{rng.uniform(0, 7):.1f}s">'
+            f'<span class="sway" style="--dx:{rng.randint(25, 90)}px;'
+            f'animation-duration:{rng.uniform(2.5, 4.5):.1f}s">'
+            f'<span class="petal {name}" style="animation-duration:{rng.uniform(2.2, 4.5):.1f}s;'
+            f'animation-delay:-{rng.uniform(0, 3):.1f}s"></span></span></span>'
+        )
+    return '<div aria-hidden="true">' + "".join(out) + "</div>"
 
 
 random.seed(7)
@@ -147,20 +255,37 @@ h1, h2, h3 { font-family: 'Playfair Display', serif !important; color: #4a2236 !
     100% { transform: translateY(-112vh) rotate(40deg); opacity: 0; }
 }
 
-/* falling flowers */
+/* falling flowers: fall (outer) > sway (middle) > flutter (inner) */
 .flower {
     position: fixed; top: 0; z-index: 6; pointer-events: none; opacity: 0;
-    animation-name: fall; animation-timing-function: ease-in-out;
+    animation-name: fall; animation-timing-function: linear;
     animation-iteration-count: infinite;
-    filter: drop-shadow(0 4px 6px rgba(120, 20, 40, .25));
+    filter: drop-shadow(0 5px 6px rgba(90, 10, 25, .28));
 }
 .flower.once { animation-iteration-count: 1; animation-fill-mode: both; }
+.sway {
+    display: block; width: 100%; height: 100%; perspective: 500px;
+    animation-name: sway; animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite; animation-direction: alternate;
+}
+.petal {
+    display: block; width: 100%; height: 100%; transform-style: preserve-3d;
+    animation-name: flutter; animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite; animation-direction: alternate;
+}
 @keyframes fall {
-    0%   { transform: translate3d(0, -12vh, 0) rotate(0deg); opacity: 0; }
-    8%   { opacity: 1; }
-    50%  { transform: translate3d(var(--dx), 52vh, 0) rotate(200deg); }
-    92%  { opacity: 1; }
-    100% { transform: translate3d(calc(var(--dx) * -.6), 112vh, 0) rotate(380deg); opacity: 0; }
+    0%   { transform: translateY(-14vh); opacity: 0; }
+    6%   { opacity: 1; }
+    94%  { opacity: 1; }
+    100% { transform: translateY(114vh); opacity: 0; }
+}
+@keyframes sway {
+    from { transform: translateX(calc(var(--dx) * -1)); }
+    to   { transform: translateX(var(--dx)); }
+}
+@keyframes flutter {
+    from { transform: rotateX(15deg) rotateY(-50deg) rotateZ(-30deg); }
+    to   { transform: rotateX(165deg) rotateY(70deg) rotateZ(45deg); }
 }
 
 /* hero */
@@ -271,6 +396,7 @@ div[data-testid="stChatMessage"] {
 }
 </style>
 """
+    + FLOWER_STYLE
     + f'<div aria-hidden="true">{HEARTS}</div>',
     unsafe_allow_html=True,
 )
