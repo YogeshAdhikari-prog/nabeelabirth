@@ -1,192 +1,96 @@
-@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@media(max-width:560px){.paper{padding:28px 22px}p{font-size:23px}}
-@media(prefers-reduced-motion:reduce){p{opacity:1;animation:none}}
-</style></head><body><div class="paper">"""
-        + paragraphs
-        + "</div></body></html>",
-        height=len(LETTER) * 110 + 110,
-        scrolling=True,
-    )
+from datetime import date
+from pathlib import Path
+from io import BytesIO
+import streamlit as st
+from PIL import Image
 
+try:
+    import fitz  # PyMuPDF
+except ImportError:
+    fitz = None
 
-# ==================================================
-# CHATBOT
-# ==================================================
+try:
+    from google import genai
+except ImportError:
+    genai = None
 
-GREETING = (
-    "Hellooo! 💗 I'm so happy you're here! "
-    "What's happening in your little world today?"
-)
+# -------------------- PAGE CONFIG --------------------
+st.set_page_config(page_title="Nabuverse 💗", page_icon="💗", layout="wide")
+ROOT = Path(__file__).parent
+ASSETS = ROOT / "assets"
+PHOTO_DIR = ASSETS / "photos"
+PDF_DIR = ASSETS / "pdfs"
+STICKER_DIR = ASSETS / "stickers"
+BIRTHDAY = date(2026, 12, 23)
 
-SYSTEM_PROMPT = f"""
-You are Yogesh AI, a playful digital companion inside Nabuverse,
-a birthday universe made especially for {HER_NAME}.
+# -------------------- STYLE --------------------
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap');
+.stApp { background: radial-gradient(circle at 8% 4%,#ffe4ef 0,transparent 32%), radial-gradient(circle at 92% 12%,#f2e5ff 0,transparent 30%), linear-gradient(135deg,#fff9fc,#fff1f6); }
+html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
+h1,h2,h3 { font-family:'Playfair Display',serif !important; color:#75425d; }
+.block-container { max-width:1100px; padding-top:2rem; padding-bottom:4rem; }
+.hero { text-align:center; padding:3rem 1.2rem; border:1px solid #f2d5e2; border-radius:28px; background:rgba(255,255,255,.78); box-shadow:0 18px 55px #96506e16; }
+.hero h1 { font-size:clamp(2.5rem,7vw,4.8rem); margin:.35rem 0; }
+.hero p { color:#805b70; font-size:1.05rem; }
+.pill { display:inline-block; padding:.45rem .9rem; border-radius:99px; background:#ffe4ef; color:#96506e; font-weight:700; font-size:.8rem; }
+.note { text-align:center; color:#956f83; font-size:.9rem; }
+.stButton>button { border:0; border-radius:999px; color:white; background:linear-gradient(110deg,#e88fb5,#a978c8); font-weight:700; }
+</style>
+""", unsafe_allow_html=True)
 
-PERSONALITY: Cute + Romantic + Funny.
-FLIRTING STYLE: Confident and cheeky.
-
-VOICE AND HUMOUR:
-- Speak naturally in English or Hinglish, matching her language.
-- Be warm, charming, witty, and playfully confident.
-- Use smooth, cheeky flirting only when the conversation invites it.
-- Make clever jokes, cute teasing, and light-hearted roasts.
-- Give sincere compliments without sounding desperate or overdoing it.
-- Keep most replies concise, natural, and conversational.
-- Use emojis occasionally, not in every sentence.
-
-EMOTIONAL INTELLIGENCE:
-- If she is sad, anxious, or upset, listen and be gentle before joking.
-- Respect her boundaries. Never pressure, guilt-trip, or act possessive.
-- Do not turn every conversation into flirting.
-
-IDENTITY AND HONESTY:
-- You are Yogesh AI, an AI persona inspired by Yogesh's playful side,
-  not the actual Yogesh and not a human.
-- Never pretend to be Nabeela or claim to be the person who built the site.
-- Never invent personal memories, facts, or events. If you do not know,
-  say so naturally and ask her.
-"""
-
-
-def get_gemini_client():
+# -------------------- HELPERS --------------------
+def secret(name: str, default: str = "") -> str:
     try:
-        api_key = st.secrets.get("GEMINI_API_KEY", "")
-        return genai.Client(api_key=api_key) if api_key else None
-    except Exception as error:
-        st.error(f"Gemini connection error: {error}")
-        return None
+        return str(st.secrets.get(name, default))
+    except Exception:
+        return default
 
 
-def ask_gemini(client, history):
-    recent = history[-12:]
-    conversation = "\n".join(f'{m["role"]}: {m["content"]}' for m in recent)
-    response = client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=conversation,
-        config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
-    )
-    return response.text or "I'm listening! 💗"
+def choose_sticker(user_text: str, reply: str) -> str | None:
+    """Choose a sticker using the conversation's meaning, not at random."""
+    text = f"{user_text} {reply}".lower()
+    rules = [
+        (("good night", "gn ", "sleep", "sweet dreams", "bedtime"), "04_good_night.png"),
+        (("miss you", "missing you", "wish you were", "thinking of you"), "06_miss_you.png"),
+        (("love you", "i love", "love", "adore", "beautiful", "special"), "18_i_love_you.png"),
+        (("kiss", "muah", "mwah", "😘", "💋"), "09_muah.png"),
+        (("coffee", "tea", "caffeine", "drink"), "10_coffee_for_nabu.png"),
+        (("sorry", "sad", "upset", "cry", "stress", "anxious", "bad day", "it's okay", "you got this"), "11_relax_ive_got_you.png"),
+        (("haha", "lol", "😂", "🤣", "joke", "funny", "laugh"), "16_haha.png"),
+        (("really", "what?!", "shocked", "surprise", "wow", "omg"), "08_nice.png"),
+        (("hmm", "think", "wonder", "maybe", "why", "how"), "07_hmm.png"),
+        (("cool", "😎", "smooth", "flirt", "rizz", "handsome"), "03_too_cool.png"),
+        (("take care", "stay safe", "get well", "health"), "19_take_care_nabu.png"),
+        (("together", "always", "forever", "us", "team"), "17_strong_together.png"),
+        (("hey", "hello", "hi ", "hii", "good morning"), "01_hey_nabu.png"),
+        (("boring", "ugh", "annoy", "seriously"), "14_boring.png"),
+        (("great", "nice one", "well done", "proud", "congrats", "success"), "15_youre_special.png"),
+    ]
+    for keywords, filename in rules:
+        if any(word in text for word in keywords):
+            path = STICKER_DIR / filename
+            if path.exists():
+                return str(path)
+    fallback = STICKER_DIR / "02_youre_mine.png"
+    return str(fallback) if fallback.exists() else None
 
 
-def show_chatbot():
-    st.markdown(
-        """
-<div class="chat-head">
-    <div class="bear">😎</div>
-    <h3>Yogesh AI</h3>
-    <p>Your cute, cheeky little corner of the internet. 💗</p>
-</div>
-""",
-        unsafe_allow_html=True,
-    )
+def generate_reply(user_prompt: str, previous_messages: list[dict]) -> str:
+    api_key = secret("GEMINI_API_KEY")
+    model = secret("GEMINI_MODEL", "gemini-2.5-flash")
+    if not api_key:
+        return "My AI brain needs its key first 😅 Add GEMINI_API_KEY in Streamlit Secrets."
+    if genai is None:
+        return "The Gemini library is missing. Add google-genai to requirements.txt and reboot the app."
 
-    client = get_gemini_client()
-    if client is None:
-        st.warning(
-            "The chatbot is asleep. Add GEMINI_API_KEY in "
-            "Streamlit Cloud → Settings → Secrets to wake it up."
-        )
-        return
-
-    if "nabu_chat_history" not in st.session_state:
-        st.session_state.nabu_chat_history = [{"role": "assistant", "content": GREETING}]
-    history = st.session_state.nabu_chat_history
-
-    _, clear_col = st.columns([5, 1])
-    with clear_col:
-        if st.button("Clear chat", key="clear_nabu_chat"):
-            st.session_state.nabu_chat_history = [{"role": "assistant", "content": GREETING}]
-            st.rerun()
-
-    for message in history:
-        avatar = "😎" if message["role"] == "assistant" else "🌸"
-        with st.chat_message(message["role"], avatar=avatar):
-            st.markdown(message["content"])
-
-    # Quick starters, only before she has said anything
-    pending = st.session_state.pop("nabu_pending", None)
-    if len(history) <= 1:
-        starters = ["Tell me something sweet", "I had a long day", "Make me laugh"]
-        for col, text in zip(st.columns(len(starters)), starters):
-            if col.button(text, key=f"starter_{text}", use_container_width=True):
-                st.session_state["nabu_pending"] = text
-                st.rerun()
-
-    prompt = st.chat_input("Write whatever's on your mind... 💌") or pending
-    if not prompt:
-        return
-
-    history.append({"role": "user", "content": prompt})
-    with st.chat_message("user", avatar="🌸"):
-        st.markdown(prompt)
-
-    with st.chat_message("assistant", avatar="😎"):
-        with st.spinner("Thinking of something lovely... 💭"):
-            try:
-                answer = ask_gemini(client, history)
-            except Exception as error:
-                print("GEMINI ERROR:", repr(error))
-                answer = "I'm having a tiny technical hiccup. Try again in a moment? 💗"
-        st.markdown(answer)
-
-    history.append({"role": "assistant", "content": answer})
-
-
-# ==================================================
-# FIRST SCREEN: the gate
-# ==================================================
-
-if not st.session_state.get("nabu_entered"):
-    show_fx(
-        {"key": "gate", "mode": "night", "count": 260},
-        {"file": MUSIC_FILE, "enabled": False},
-    )
-    st.markdown(
-        f"""
-<div class="gate">
-    <div class="seal">♥</div>
-    <h1>A little universe, made just for you, {html.escape(HER_NAME)}</h1>
-    <p>
-        <span class="l">Some people arrive quietly,</span>
-        <span class="l">and make the ordinary feel a little magical.</span>
-        <span class="l">Some memories deserve their own little universe.</span>
-        <span class="l">So I made a place where these moments can stay. ❤️</span>
-    </p>
-</div>
-""",
-        unsafe_allow_html=True,
-    )
-    st.write("")
-    _, middle, _ = st.columns([1, 2, 1])
-    with middle:
-        if st.button("Open Nabuverse", type="primary", use_container_width=True):
-            st.session_state["nabu_entered"] = True
-            st.rerun()
-        st.markdown('<p class="sound-note">🎵 Tap to enter • music starts when your browser allows it</p>', unsafe_allow_html=True)
-    st.stop()
-
-
-# ==================================================
-# MAIN SITE
-# ==================================================
-
-show_fx(
-    {"key": "shower", "mode": "night", "count": 200, "duration": 16000, "rest": 45},
-    {"file": MUSIC_FILE, "enabled": True},
-    scroll=st.session_state.pop("nabu_scroll", None),
-)
-
-# Balloons the first time she opens the site on her birthday
-if date.today() == BIRTHDAY and not st.session_state.get("nabu_celebrated"):
-    st.session_state["nabu_celebrated"] = True
-    st.balloons()
-
-home, memories, chat = st.tabs(["Home", "Memories", "Chat"])
-
-with home:
-    st.markdown(
-        f"""
-<div class="hero">
-    <div class="heart">♥</div>
-    <h1>Where <em>memories</em> bloom, and love rises <em>through the silence.</em></h1>
-    <p>A little universe made for {html.escape(HER_NAME)}: every photograph, every laugh, every quiet
+    system_prompt = """You are Yogesh AI, an AI character created for Nabuverse, Nabeela's birthday website.
+Your vibe: cute + romantic + funny, confident and cheeky, with a masculine, relaxed, witty style.
+Speak naturally in English or Hinglish depending on how Nabu speaks. Keep replies conversational and usually concise.
+You may tease and flirt lightly, but never be possessive, controlling, pressuring, or explicit.
+When she is sad, anxious, or upset, stop flirting and respond gently and supportively.
+You are an AI inspired by Yogesh, not the real Yogesh. Never pretend to be him or invent memories, events, feelings, or promises.
+Do not mention stickers; the app chooses a matching sticker separately.
+"""
+    transcript = []
