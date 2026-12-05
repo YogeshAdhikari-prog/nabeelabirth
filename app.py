@@ -5,7 +5,8 @@ import base64
 import hashlib
 import fitz
 from pathlib import Path
-from datetime import date
+from datetime import date, datetime
+import html
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -510,215 +511,125 @@ def choose_chat_sticker(text):
     return str(fallback) if fallback.is_file() else None
 
 
-def show_chatbot():
+def render_whatsapp_chat(history):
+    """Build a WhatsApp-inspired conversation window."""
+    bubbles = []
+    for message in history:
+        outgoing = message.get("role") == "user"
+        role_class = "outgoing" if outgoing else "incoming"
+        sender = "You" if outgoing else "Yogesh's AI"
+        content = html.escape(str(message.get("content", ""))).replace("\n", "<br>")
+        stamp = html.escape(str(message.get("time", "")))
+        sticker_html = ""
+        sticker_path = message.get("sticker")
+        if not outgoing and sticker_path:
+            try:
+                raw = Path(sticker_path).read_bytes()
+                encoded = base64.b64encode(raw).decode("utf-8")
+                mime = "image/gif" if str(sticker_path).lower().endswith(".gif") else "image/png"
+                sticker_html = f'<img class="chat-sticker" src="data:{mime};base64,{encoded}" alt="Sticker">'
+            except OSError:
+                pass
+        ticks = '<span class="ticks">✓✓</span>' if outgoing else ""
+        bubbles.append(f'<div class="message-row {role_class}"><div class="bubble {role_class}"><div class="sender">{sender}</div><div>{content}</div>{sticker_html}<div class="meta">{stamp}{ticks}</div></div></div>')
 
+    if not bubbles:
+        bubbles.append('<div class="empty">💬<b>Your little corner for conversations.</b><span>Send the first message. I’m listening.</span></div>')
+
+    page = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    *{{box-sizing:border-box}}html,body{{margin:0;padding:0;font-family:Arial,sans-serif}}
+    .shell{{height:540px;display:flex;flex-direction:column;overflow:hidden;border:1px solid #e8d7de;border-radius:17px;background:#f7f0eb;box-shadow:0 8px 24px #53304418}}
+    .top{{height:68px;flex:0 0 68px;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#a75f7e;color:white}}
+    .avatar{{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#f9e6ee;font-size:22px}}
+    .identity{{display:flex;flex-direction:column;gap:4px}}.identity strong{{font-size:15px}}.identity small{{font-size:11px;color:#fbeaf1}}
+    .body{{flex:1;overflow-y:auto;padding:16px 13px;background-color:#f7f0eb;background-image:radial-gradient(#a75f7e16 .8px,transparent .8px);background-size:17px 17px}}
+    .day{{width:max-content;margin:0 auto 15px;padding:6px 12px;border-radius:9px;background:#fff8ef;color:#947d72;font-size:10px}}
+    .message-row{{display:flex;width:100%;margin:9px 0}}.incoming{{justify-content:flex-start}}.outgoing{{justify-content:flex-end}}
+    .bubble{{max-width:min(80%,520px);padding:9px 11px 6px;border-radius:12px;box-shadow:0 1px 2px #00000012;color:#382d31;font-size:14px;line-height:1.48;overflow-wrap:anywhere}}
+    .bubble.incoming{{background:white;border-top-left-radius:4px}}.bubble.outgoing{{background:#fce3ed;border-top-right-radius:4px}}
+    .sender{{font-size:10px;font-weight:700;color:#a75f7e;margin-bottom:4px}}.meta{{display:flex;justify-content:flex-end;gap:6px;margin-top:4px;color:#9a8a8d;font-size:9px}}
+    .ticks{{color:#4d9caa;font-weight:bold}}.chat-sticker{{display:block;max-width:145px;max-height:145px;object-fit:contain;margin-top:8px;border-radius:9px}}
+    .empty{{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#806d73;font-size:13px}}
+    @media(max-width:600px){{.shell{{height:510px}}.bubble{{max-width:89%;font-size:13px}}.body{{padding:12px 8px}}}}
+    </style></head><body><div class="shell"><div class="top"><div class="avatar">💗</div><div class="identity"><strong>Yogesh's chat corner</strong><small>AI-powered · replies in Yogesh's vibe</small></div></div><div class="body" id="chat"><div class="day">TODAY</div>{''.join(bubbles)}</div></div><script>const c=document.getElementById('chat');c.scrollTop=c.scrollHeight;</script></body></html>"""
+    components.html(page, height=550, scrolling=False)
+
+
+def show_chatbot():
     st.markdown("""
     <style>
-    .chat-heading {
-        text-align: center;
-        font-size: 34px;
-        font-weight: 800;
-        color: #bd668b;
-        margin-bottom: 5px;
-    }
-
-    .chat-subtitle {
-        text-align: center;
-        color: #a77c91;
-        font-size: 14px;
-        margin-bottom: 22px;
-    }
-
-    .chat-card {
-        background: linear-gradient(135deg, #fff0f6, #fff8fb);
-        border: 1px solid #f4d5e3;
-        border-radius: 22px;
-        padding: 20px;
-        text-align: center;
-        margin-bottom: 18px;
-        box-shadow: 0 5px 20px rgba(190, 100, 140, 0.08);
-    }
-
-    .chat-avatar {
-        font-size: 48px;
-        animation: heartbeat 2s infinite;
-    }
-
-    @keyframes heartbeat {
-        0%, 100% { transform: scale(1); }
-        50% { transform: scale(1.12); }
-    }
-
-    .chat-card h3 {
-        color: #b65d83;
-        margin: 8px 0;
-    }
-
-    .chat-card p {
-        color: #9b7186;
-        margin: 0;
-        font-size: 13px;
-    }
-
-    div[data-testid="stChatMessage"] {
-        border-radius: 18px;
-        padding: 12px;
-        border: 1px solid #f5e0e9;
-        background: rgba(255, 244, 249, 0.65);
-        margin-bottom: 10px;
-    }
-
-    div[data-testid="stChatInput"] {
-        border: 1px solid #e9b8cd;
-        border-radius: 18px;
-    }
-
-    </style>
-    """, unsafe_allow_html=True)
-
-    st.markdown(
-        '<div class="chat-heading">A Little Someone to Talk To ♡</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="chat-subtitle">A tiny universe where every thought matters.</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown("""
-    <div class="chat-card">
-        <div class="chat-avatar">🧸💗</div>
-        <h3>Hello, Sunshine!</h3>
-        <p>I'm your little AI companion. Tell me about your day.</p>
-    </div>
-    """, unsafe_allow_html=True)
+      .wa-title{text-align:center;color:#a75f7e;font-size:29px;font-weight:800;margin:4px 0 3px}
+      .wa-subtitle{text-align:center;color:#9b7c89;font-size:13px;margin:0 0 18px}
+      div[data-testid="stChatInput"]{border:1px solid #dfb2c5;border-radius:18px;background:#fff;box-shadow:0 4px 15px #64374b12}
+      div[data-testid="stChatInput"] textarea{background:#fff!important}
+    </style>""", unsafe_allow_html=True)
+    st.markdown('<div class="wa-title">💬 A little chat with Yogesh</div>', unsafe_allow_html=True)
+    st.markdown('<div class="wa-subtitle">A familiar chat feel, with an AI replying in his playful, caring vibe.</div>', unsafe_allow_html=True)
 
     client = get_gemini_client()
-
     if client is None:
-        st.warning(
-            "Chatbot is sleeping! Add GEMINI_API_KEY "
-            "in Streamlit Cloud → Settings → Secrets."
-        )
+        st.warning("Chat is unavailable right now. Add GEMINI_API_KEY in Streamlit Cloud → Settings → Secrets.")
         return
 
     if "nabu_chat_history" not in st.session_state:
-        st.session_state.nabu_chat_history = [
-            {
-                "role": "assistant",
-                "content": (
-                    "Hellooo! 💗 I'm so happy you're here! "
-                    "What's happening in your little world today?"
-                ),
-                "sticker": choose_chat_sticker("hello")
-            }
-        ]
+        st.session_state.nabu_chat_history = [{
+            "role":"assistant",
+            "content":"Heyyy Nabu! 💗 Kaisi ho? Tell me everything — how was your day?",
+            "time":datetime.now().strftime("%I:%M %p"),
+            "sticker":choose_chat_sticker("hello")
+        }]
 
-    # Clear conversation button
-    col1, col2 = st.columns([4, 1])
-
-    with col2:
-        if st.button("🗑️ Clear", key="clear_nabu_chat"):
-            st.session_state.nabu_chat_history = []
+    action_col, _ = st.columns([1,5])
+    with action_col:
+        if st.button("🗑️ Clear chat", key="clear_nabu_chat"):
+            st.session_state.nabu_chat_history=[]
             st.rerun()
 
-    # Display conversation
-    for message in st.session_state.nabu_chat_history:
-        with st.chat_message(
-            message["role"],
-            avatar="🧸" if message["role"] == "assistant" else "🌸"
-        ):
-            st.markdown(message["content"])
-            if message["role"] == "assistant" and message.get("sticker"):
-                st.image(message["sticker"], width=150)
-
-    # Chat input
-    prompt = st.chat_input("Write your heart out... 💌")
-
+    prompt=st.chat_input("Message Yogesh's chat corner…")
     if prompt:
-
         st.session_state.nabu_chat_history.append({
-            "role": "user",
-            "content": prompt
+            "role":"user","content":prompt,"time":datetime.now().strftime("%I:%M %p")
+        })
+        thinking_area=st.empty()
+        gif=ROOT/"assets"/"sticker"/"Thinking of a Good Reply.gif"
+        if gif.is_file():
+            gif_data=base64.b64encode(gif.read_bytes()).decode("utf-8")
+            components.html(f'<div style="padding:8px;background:#fff;border-radius:12px;width:max-content"><img src="data:image/gif;base64,{gif_data}" style="width:150px;max-width:60%;height:auto"></div>',height=145,scrolling=False)
+        else:
+            thinking_area.caption("Typing a reply… 💭")
+
+        try:
+            system_prompt = """
+You are the AI chat companion inside Nabuverse, a birthday website made by Yogesh for Nabeela (Nabu).
+Make this feel like a natural WhatsApp conversation: warm, playful, witty, caring and gently cheeky.
+Match her language and energy: natural Hinglish when she uses it, simple English otherwise.
+Keep most replies short and human-sounding, not essay-like. Ask thoughtful follow-up questions,
+remember details from this conversation, and react to what she actually says. Don't turn every
+message into a motivational speech. Use emojis naturally, not in every sentence. Be affectionate
+but respectful, never possessive, controlling, guilt-tripping or overly dramatic. Do not invent
+real-life events or shared memories. If asked, be transparent that you are an AI companion replying
+in a style inspired by Yogesh, not Yogesh himself.
+"""
+            recent=st.session_state.nabu_chat_history[-16:]
+            conversation="\n".join(f'{m["role"]}: {m["content"]}' for m in recent)
+            response=client.models.generate_content(
+                model="gemini-3.5-flash",
+                contents=system_prompt+"\n\nConversation:\n"+conversation
+            )
+            answer=response.text or "I'm here, tell me more 💗"
+        except Exception as error:
+            st.error(f"Gemini Error: {type(error).__name__}: {error}")
+            print("GEMINI ERROR:",repr(error))
+            answer="Oops, my reply got stuck for a moment. Try sending that again? 💗"
+
+        thinking_area.empty()
+        sticker=choose_chat_sticker(prompt+" "+answer)
+        st.session_state.nabu_chat_history.append({
+            "role":"assistant","content":answer,
+            "time":datetime.now().strftime("%I:%M %p"),"sticker":sticker
         })
 
-        with st.chat_message("user", avatar="🌸"):
-            st.markdown(prompt)
-
-        with st.chat_message("assistant", avatar="🧸"):
-            thinking_area = st.empty()
-            thinking_gif = ROOT / "assets" / "sticker" / "Thinking of a Good Reply.gif"
-
-            # Render the actual animated GIF while Gemini is preparing the reply.
-            if thinking_gif.is_file():
-                gif_data = base64.b64encode(thinking_gif.read_bytes()).decode("utf-8")
-                with thinking_area.container():
-                    components.html(
-                        f"""
-                        <div style="display:flex;justify-content:flex-start;align-items:center;padding:8px 0;">
-                            <img src="data:image/gif;base64,{gif_data}"
-                                 alt="Thinking of a good reply"
-                                 style="width:190px;max-width:70%;height:auto;object-fit:contain;border-radius:14px;">
-                        </div>
-                        """,
-                        height=175,
-                        scrolling=False
-                    )
-            else:
-                with thinking_area.container():
-                    st.caption("Thinking of something lovely... 💭")
-
-            try:
-                system_prompt = """
-                You are a sweet, intelligent and friendly AI companion
-                inside Nabuverse, a personalized birthday website.
-
-                Be warm, funny, caring and playful.
-                Speak naturally in English or Hinglish.
-                Use emojis occasionally.
-                Keep replies conversational and thoughtful.
-                Never pretend to be a real human.
-                Never claim to be Nabeela.
-                """
-
-                recent_messages = st.session_state.nabu_chat_history[-12:]
-
-                conversation = "\\n".join(
-                    f'{m["role"]}: {m["content"]}'
-                    for m in recent_messages
-                )
-
-                response = client.models.generate_content(
-                    model="gemini-3.5-flash",
-                    contents=system_prompt + "\\n\\n" + conversation
-                )
-
-                answer = response.text or "I'm listening! 💗"
-
-            except Exception as error:
-                st.error(
-                    f"Gemini Error: {type(error).__name__}: {error}"
-                )
-                print("GEMINI ERROR:", repr(error))
-                answer = "I'm having a little technical problem. 💗"
-
-            # Remove the thinking GIF as soon as the response is ready.
-            thinking_area.empty()
-
-            sticker_path = choose_chat_sticker(prompt + " " + answer)
-            st.markdown(answer)
-
-            # Save the AI reply and its matching sticker together so both
-            # remain visible after Streamlit reruns.
-            st.session_state.nabu_chat_history.append({
-                "role": "assistant",
-                "content": answer,
-                "sticker": sticker_path
-            })
-
-            if sticker_path:
-                st.image(sticker_path, width=150)
+    render_whatsapp_chat(st.session_state.nabu_chat_history)
 
 
 
