@@ -280,123 +280,552 @@ div[data-testid="stChatMessage"] {
 # PHOTOS (JPG / PNG / WEBP + pages from PDFs)
 # ==================================================
 
+import json
 
-def extract_pdf_pages():
-    """Turn every page of every PDF into a JPG (cached on disk)."""
-    extracted = []
-    pdf_files = list(PDF_DIR.rglob("*.pdf")) + list(ROOT.glob("*.pdf"))
+def build_gallery_html(photos, stamps=None):
+    """Create a romantic, two-page scrapbook using every available photo."""
 
-    for pdf_path in sorted(set(pdf_files)):
+    default_notes = [
+        "Some moments are too beautiful to be forgotten. ♡",
+        "A little memory, a lifetime of smiles.",
+        "If happiness had a photograph, it would look like this.",
+        "I wish we could pause time right here.",
+        "One of my favourite pages in our story.",
+        "The smallest moments often become the biggest memories.",
+        "A picture full of feelings words cannot explain.",
+        "Every memory with you deserves a special place.",
+        "This moment will always have a little piece of my heart.",
+        "And somehow, every chapter gets more beautiful.",
+        "A day worth remembering, a smile worth keeping.",
+        "Our story looks beautiful from every angle. ♡",
+    ]
+
+    # Convert every photo into an individual scrapbook entry.
+    photo_items = []
+
+    for index, photo_path in enumerate(photos):
         try:
-            pdf_bytes = pdf_path.read_bytes()
-            pdf_hash = hashlib.md5(pdf_bytes).hexdigest()[:16]
-            with fitz.open(stream=pdf_bytes, filetype="pdf") as document:
-                for number, page in enumerate(document, start=1):
-                    output = CACHE_DIR / f"{pdf_hash}_page_{number}.jpg"
-                    if not output.exists():
-                        pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
-                        pix.save(str(output))
-                    extracted.append(str(output))
-        except Exception as error:
-            st.warning(f"Could not read {pdf_path.name}: {error}")
-    return extracted
+            path = Path(photo_path)
 
+            with open(path, "rb") as file:
+                encoded = base64.b64encode(file.read()).decode("utf-8")
 
-def get_all_photos():
-    exts = {".jpg", ".jpeg", ".png", ".webp"}
-    photos = []
+            extension = path.suffix.lower()
+            mime = "image/png" if extension == ".png" else "image/webp" if extension == ".webp" else "image/jpeg"
 
-    for file in sorted(PHOTO_DIR.rglob("*")):
-        if not file.is_file() or file.suffix.lower() not in exts:
-            continue
-        try:
-            with Image.open(file) as img:
-                img.verify()
-            photos.append(str(file))
-        except (UnidentifiedImageError, OSError):
-            continue
+            # Use your custom caption if you have added one.
+            custom_note = CAPTIONS.get(path.name, "").strip()
 
-    photos.extend(extract_pdf_pages())
-    return list(dict.fromkeys(photos))
+            note = custom_note or default_notes[index % len(default_notes)]
 
+            photo_items.append({
+                "image": f"data:{mime};base64,{encoded}",
+                "note": note,
+                "name": path.stem.replace("_", " ").replace("-", " ").title()
+            })
 
-@st.cache_data(show_spinner="Developing your memories... 📸")
-def build_gallery_html(photos: tuple, stamps: tuple) -> str:
-    """Builds the polaroid gallery. Cached, so it is only rebuilt when photos change."""
-    cards = ""
-    for index, path in enumerate(photos):
-        try:
-            with Image.open(path) as img:
-                img = ImageOps.exif_transpose(img)  # fixes sideways phone photos
-                img = img.convert("RGB")  # fixes PNG/WEBP with transparency
-                img.thumbnail((900, 900))
-                buffer = BytesIO()
-                img.save(buffer, format="JPEG", quality=82)
-            encoded = base64.b64encode(buffer.getvalue()).decode()
         except Exception:
             continue
 
-        caption = html.escape(CAPTIONS.get(Path(path).name, "♡"))
-        tilt = [-2.2, 1.6, -1.2, 2.4, -1.8, 1.2][index % 6]
-        cards += (
-            f'<figure class="pol" style="--r:{tilt}deg;animation-delay:{(index % 9) * 0.08}s" '
-            f'onclick="openBox(this)">'
-            f'<img src="data:image/jpeg;base64,{encoded}" alt="memory {index + 1}">'
-            f"<figcaption>{caption}</figcaption></figure>"
-        )
-
-    return (
+    if not photo_items:
+        return """
+        <div style="padding:60px;text-align:center;background:#fffaf4;color:#641c25;">
+            <h2>Your memory diary is waiting ♡</h2>
+            <p>Add photos or PDFs to your assets folders.</p>
+        </div>
         """
-<!DOCTYPE html><html><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@500;600&display=swap" rel="stylesheet">
-<style>
-*{box-sizing:border-box}
-body{margin:0;padding:18px 8px 30px;background:transparent;font-family:sans-serif}
-.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 20px}
-.pol{margin:0;background:#fff;padding:10px 10px 8px;border-radius:6px;cursor:zoom-in;
-  box-shadow:0 10px 28px rgba(80,40,60,.18);transform:rotate(var(--r));
-  transition:transform .35s ease, box-shadow .35s ease;animation:pop .7s both}
-.pol:hover{transform:rotate(0) scale(1.04);box-shadow:0 18px 40px rgba(80,40,60,.28);z-index:2}
-.pol img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:3px}
-.pol figcaption{font-family:'Dancing Script',cursive;font-size:21px;color:#a8263f;
-  text-align:center;padding:8px 4px 2px;min-height:34px}
-@keyframes pop{from{opacity:0;transform:translateY(22px) rotate(var(--r))}
-  to{opacity:1;transform:translateY(0) rotate(var(--r))}}
-#box{position:fixed;inset:0;background:rgba(40,15,28,.88);display:none;align-items:center;
-  justify-content:center;z-index:50;cursor:zoom-out;padding:16px}
-#box img{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 20px 60px #000}
-@media(max-width:650px){.gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}}
-@media(prefers-reduced-motion:reduce){.pol{animation:none}}
-</style></head><body>
-<div class="gallery">"""
-        + cards
-        + """</div>
-<div id="box" onclick="this.style.display='none'"><img id="big" alt=""></div>
-<script>
-function openBox(el){
-  document.getElementById('big').src = el.querySelector('img').src;
-  document.getElementById('box').style.display = 'flex';
-}
-</script></body></html>"""
-    )
+
+    # Each diary page holds up to two photos.
+    diary_pages = []
+
+    for i in range(0, len(photo_items), 2):
+        page_items = photo_items[i:i + 2]
+        cards = ""
+
+        for item in page_items:
+            safe_note = html.escape(item["note"])
+            safe_name = html.escape(item["name"])
+
+            cards += f"""
+            <div class="memory-card">
+                <div class="tape"></div>
+                <div class="photo-frame">
+                    <img src="{item['image']}" alt="{safe_name}">
+                </div>
+                <div class="memory-note">{safe_note}</div>
+                <div class="memory-name">{safe_name}</div>
+            </div>
+            """
+
+        diary_pages.append(f"""
+        <div class="paper-page">
+            <div class="page-decoration">♡ &nbsp; ♡ &nbsp; ♡</div>
+            <div class="page-heading">Little moments</div>
+            <div class="photo-layout">{cards}</div>
+            <div class="page-footer">Pages of us · {len(diary_pages) + 1}</div>
+        </div>
+        """)
+
+    # Make sure there are an even number of pages.
+    if len(diary_pages) % 2 != 0:
+        diary_pages.append("""
+        <div class="paper-page ending-page">
+            <div class="ending-heart">♡</div>
+            <div class="ending-title">To be continued...</div>
+            <div class="ending-note">
+                Because the best stories are never really finished.
+            </div>
+            <div class="page-footer">Forever a favourite chapter</div>
+        </div>
+        """)
+
+    pages_json = json.dumps(diary_pages)
+
+    template = r"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <style>
+    * { box-sizing: border-box; }
+
+    body {
+        margin: 0;
+        padding: 20px 8px;
+        background: #4b050b;
+        font-family: Georgia, serif;
+        color: #5b1720;
+    }
+
+    .scrapbook-heading {
+        text-align: center;
+        color: #f8e8d9;
+        margin-bottom: 22px;
+    }
+
+    .scrapbook-heading h2 {
+        font-family: Georgia, serif;
+        font-size: 30px;
+        font-weight: normal;
+        font-style: italic;
+        margin: 0 0 7px;
+    }
+
+    .scrapbook-heading p {
+        font-size: 12px;
+        letter-spacing: 3px;
+        color: #e5bdad;
+        margin: 0;
+    }
+
+    .book-area {
+        width: 100%;
+        max-width: 1050px;
+        margin: auto;
+        perspective: 1800px;
+    }
+
+    .book {
+        position: relative;
+        display: flex;
+        width: 100%;
+        min-height: 610px;
+        border-radius: 7px;
+        box-shadow: 0 20px 55px rgba(0,0,0,.4);
+        transform-style: preserve-3d;
+    }
+
+    .paper-page {
+        position: relative;
+        width: 50%;
+        min-height: 610px;
+        padding: 27px 22px;
+        overflow: hidden;
+        background:
+            radial-gradient(#e7d8c8 0.6px, transparent 0.6px),
+            #fffaf1;
+        background-size: 9px 9px;
+        border: 1px solid #e5d5c5;
+    }
+
+    .paper-page:first-child {
+        border-radius: 7px 0 0 7px;
+        box-shadow: inset -12px 0 20px rgba(75,5,11,.08);
+    }
+
+    .paper-page:last-child {
+        border-radius: 0 7px 7px 0;
+        box-shadow: inset 12px 0 20px rgba(75,5,11,.08);
+    }
+
+    .page-decoration {
+        text-align: center;
+        font-size: 13px;
+        color: #8a2935;
+        letter-spacing: 7px;
+        margin-bottom: 12px;
+    }
+
+    .page-heading {
+        text-align: center;
+        font-size: 25px;
+        font-style: italic;
+        color: #651c27;
+        margin: 5px 0 23px;
+    }
+
+    .photo-layout {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: 17px 12px;
+    }
+
+    .memory-card {
+        position: relative;
+        padding: 8px 8px 12px;
+        background: #fff;
+        box-shadow: 0 4px 12px rgba(55,20,20,.17);
+        transform: rotate(-2deg);
+        text-align: center;
+    }
+
+    .memory-card:nth-child(even) {
+        transform: rotate(2deg);
+        margin-top: 18px;
+    }
+
+    .tape {
+        position: absolute;
+        top: -9px;
+        left: 35%;
+        width: 30%;
+        height: 19px;
+        background: rgba(185,139,121,.45);
+        transform: rotate(-4deg);
+        z-index: 2;
+    }
+
+    .photo-frame {
+        width: 100%;
+        height: 185px;
+        background: #eee4dc;
+        overflow: hidden;
+    }
+
+    .photo-frame img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .memory-note {
+        margin-top: 12px;
+        color: #67202b;
+        font-family: "Segoe Print", "Comic Sans MS", cursive;
+        font-size: 12px;
+        line-height: 1.6;
+        font-style: italic;
+        overflow-wrap: anywhere;
+    }
+
+    .memory-name {
+        color: #a27a70;
+        font-size: 9px;
+        margin-top: 8px;
+        letter-spacing: 1px;
+    }
+
+    .page-footer {
+        position: absolute;
+        bottom: 12px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        color: #ad8c80;
+        font-size: 10px;
+        font-style: italic;
+    }
+
+    .ending-page {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+    }
+
+    .ending-heart {
+        font-size: 75px;
+        color: #8c2937;
+    }
+
+    .ending-title {
+        font-size: 29px;
+        font-style: italic;
+        margin: 15px;
+    }
+
+    .ending-note {
+        font-size: 14px;
+        line-height: 1.8;
+        max-width: 230px;
+        color: #906a66;
+        font-style: italic;
+    }
+
+    /* Animated turning page */
+    .turning-page {
+        position: absolute;
+        top: 0;
+        width: 50%;
+        height: 100%;
+        min-height: 610px;
+        z-index: 5;
+        overflow: hidden;
+        background: #fffaf1;
+        backface-visibility: hidden;
+        transform-style: preserve-3d;
+        display: none;
+    }
+
+    .turning-page.forward {
+        right: 0;
+        transform-origin: left center;
+    }
+
+    .turning-page.backward {
+        left: 0;
+        transform-origin: right center;
+    }
+
+    .turning-page.active {
+        display: block;
+        transition: transform .75s ease-in-out;
+    }
+
+    .turning-page.forward.flip {
+        transform: rotateY(-180deg);
+    }
+
+    .turning-page.backward.flip {
+        transform: rotateY(180deg);
+    }
+
+    .book-controls {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 20px;
+        margin: 23px 0 8px;
+    }
+
+    .book-controls button {
+        background: #f8e8d9;
+        color: #641c25;
+        border: 1px solid #d7b4a5;
+        border-radius: 30px;
+        padding: 11px 23px;
+        font-family: Georgia, serif;
+        font-size: 14px;
+        cursor: pointer;
+        transition: .2s;
+    }
+
+    .book-controls button:hover {
+        background: white;
+        transform: translateY(-2px);
+    }
+
+    .book-controls button:disabled {
+        opacity: .35;
+        cursor: not-allowed;
+        transform: none;
+    }
+
+    #page-count {
+        color: #f4dfd0;
+        font-size: 12px;
+        min-width: 70px;
+        text-align: center;
+    }
+
+    @media(max-width: 650px) {
+        body { padding: 12px 5px; }
+
+        .book { min-height: 470px; }
+
+        .paper-page {
+            min-height: 470px;
+            padding: 18px 9px;
+        }
+
+        .page-heading { font-size: 17px; margin-bottom: 16px; }
+
+        .photo-layout { grid-template-columns: 1fr; gap: 12px; }
+
+        .photo-frame { height: 125px; }
+
+        .memory-card { padding: 5px 5px 8px; }
+
+        .memory-note { font-size: 10px; margin-top: 7px; }
+
+        .memory-name { font-size: 8px; }
+
+        .turning-page { min-height: 470px; }
+
+        .book-controls { gap: 9px; }
+
+        .book-controls button { padding: 10px 14px; }
+    }
+    </style>
+    </head>
+
+    <body>
+
+    <div class="scrapbook-heading">
+        <h2>Pages of Us ♡</h2>
+        <p>A LITTLE BOOK OF OUR MEMORIES</p>
+    </div>
+
+    <div class="book-area">
+        <div class="book" id="book">
+            <div id="left-page" class="paper-page"></div>
+            <div id="right-page" class="paper-page"></div>
+            <div id="turning-page" class="turning-page"></div>
+        </div>
+    </div>
+
+    <div class="book-controls">
+        <button id="previous">← Previous</button>
+        <span id="page-count"></span>
+        <button id="next">Next →</button>
+    </div>
+
+    <script>
+    const pages = __PAGES__;
+
+    let spread = 0;
+    let busy = false;
+
+    const left = document.getElementById("left-page");
+    const right = document.getElementById("right-page");
+    const leaf = document.getElementById("turning-page");
+
+    function renderSpread() {
+        left.innerHTML = pages[spread * 2] || "";
+        right.innerHTML = pages[spread * 2 + 1] || "";
+
+        document.getElementById("page-count").textContent =
+            `Spread ${spread + 1} of ${Math.ceil(pages.length / 2)}`;
+
+        document.getElementById("previous").disabled = spread === 0;
+        document.getElementById("next").disabled =
+            spread >= Math.ceil(pages.length / 2) - 1;
+    }
+
+    function flip(direction) {
+        if (busy) return;
+
+        const total = Math.ceil(pages.length / 2);
+        const nextSpread = spread + direction;
+
+        if (nextSpread < 0 || nextSpread >= total) return;
+
+        busy = true;
+
+        leaf.className = "turning-page";
+
+        if (direction === 1) {
+            leaf.classList.add("forward");
+            leaf.innerHTML = right.innerHTML;
+            leaf.style.transform = "rotateY(0deg)";
+        } else {
+            leaf.classList.add("backward");
+            leaf.innerHTML = left.innerHTML;
+            leaf.style.transform = "rotateY(0deg)";
+        }
+
+        leaf.style.display = "block";
+        void leaf.offsetWidth;
+
+        leaf.classList.add("active");
+        void leaf.offsetWidth;
+        leaf.classList.add("flip");
+
+        setTimeout(() => {
+            spread = nextSpread;
+            renderSpread();
+
+            leaf.className = "turning-page";
+            leaf.innerHTML = "";
+            leaf.style.display = "none";
+            leaf.style.transform = "";
+
+            busy = false;
+        }, 780);
+    }
+
+    document.getElementById("next").addEventListener("click", () => flip(1));
+    document.getElementById("previous").addEventListener("click", () => flip(-1));
+
+    document.addEventListener("keydown", event => {
+        if (event.key === "ArrowRight") flip(1);
+        if (event.key === "ArrowLeft") flip(-1);
+    });
+
+    let touchStart = 0;
+
+    document.getElementById("book").addEventListener("touchstart", event => {
+        touchStart = event.changedTouches[0].screenX;
+    }, {passive:true});
+
+    document.getElementById("book").addEventListener("touchend", event => {
+        const difference = event.changedTouches[0].screenX - touchStart;
+
+        if (difference < -45) flip(1);
+        if (difference > 45) flip(-1);
+    }, {passive:true});
+
+    renderSpread();
+    </script>
+
+    </body>
+    </html>
+    """
+
+    return template.replace("__PAGES__", pages_json)
 
 
 def show_memories():
-    st.markdown("## Little moments, forever")
-    st.caption("Tap any photo to see it bigger. 💗")
+    st.markdown("## A little book of us ♡")
+    st.caption("Turn the pages slowly. Some memories deserve to be revisited. 💗")
 
+    # This function already collects photos and extracted PDF pages.
     photos = get_all_photos()
+
     if not photos:
         st.info(
-            "Your gallery is waiting for photos. Put JPG/PNG images in "
-            "`assets/photos` or PDFs in `assets/pdfs`."
+            "Your diary is waiting for memories. "
+            "Add photos to assets/photos or PDFs to assets/pdfs."
         )
         return
 
-    stamps = tuple(Path(p).stat().st_mtime_ns for p in photos)
-    gallery = build_gallery_html(tuple(photos), stamps)
-    rows = (len(photos) + 2) // 3
-    components.html(gallery, height=max(380, rows * 360 + 40), scrolling=True)
+    stamps = tuple(
+        (str(p), Path(p).stat().st_mtime_ns)
+        for p in photos
+    )
+
+    diary = build_gallery_html(tuple(photos), stamps)
+
+    components.html(
+        diary,
+        height=790,
+        scrolling=True
+    )
+
 
 
 # ==================================================
