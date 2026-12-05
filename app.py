@@ -624,15 +624,23 @@ in a style inspired by Yogesh, not Yogesh himself.
 """
                 recent=st.session_state.nabu_chat_history[-16:]
                 conversation="\n".join(f'{m["role"]}: {m["content"]}' for m in recent)
+                # Use a current fast Flash model and keep replies concise for a chat experience.
                 response=client.models.generate_content(
-                    model="gemini-3.5-flash",
-                    contents=system_prompt+"\n\nConversation:\n"+conversation
+                    model="gemini-3.8-flash",
+                    contents=system_prompt+"\n\nConversation:\n"+conversation,
+                    config={
+                        "temperature": 0.8,
+                        "max_output_tokens": 220,
+                    },
                 )
-                answer=response.text or "I'm here, tell me more 💗"
+                answer=(response.text or "").strip() or "I'm here, tell me more 💗"
             except Exception as error:
-                st.error(f"Gemini Error: {type(error).__name__}: {error}")
-                print("GEMINI ERROR:",repr(error))
-                answer="Oops, my reply got stuck for a moment. Try sending that again? 💗"
+                # Keep the exact API status/message visible so quota, key and model
+                # problems can be diagnosed instead of hiding them behind one fallback.
+                error_details = f"{type(error).__name__}: {error}"
+                st.error(f"Gemini API failed — {error_details}")
+                print("GEMINI API ERROR:", repr(error))
+                answer="My reply couldn't reach you just now. Please try once more in a moment. 💗"
 
             sticker=choose_chat_sticker(prompt+" "+answer)
             st.session_state.nabu_chat_history.append({
