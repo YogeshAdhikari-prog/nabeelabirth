@@ -589,6 +589,10 @@ def show_chatbot():
         st.warning("Chat is unavailable right now. Add OPENAI_API_KEY in Streamlit Cloud → Settings → Secrets.")
         return
 
+    # Keep the last API error visible after Streamlit reruns the app.
+    if st.session_state.get("nabu_openai_error"):
+        st.error(f"OpenAI API failed — {st.session_state.nabu_openai_error}")
+
     if "nabu_chat_history" not in st.session_state:
         st.session_state.nabu_chat_history = [{
             "role":"assistant",
@@ -630,12 +634,13 @@ in a style inspired by Yogesh, not Yogesh himself.
                     temperature=0.8,
                     max_output_tokens=220,
                 )
+                st.session_state.nabu_openai_error = None
                 answer = (response.output_text or "").strip() or "I'm here, tell me more 💗"
             except Exception as error:
                 # Keep the exact API status/message visible so quota, key and model
                 # problems can be diagnosed instead of hiding them behind one fallback.
                 error_details = f"{type(error).__name__}: {error}"
-                st.error(f"OpenAI API failed — {error_details}")
+                st.session_state.nabu_openai_error = error_details
                 print("OPENAI API ERROR:", repr(error))
                 answer="My reply couldn't reach you just now. Please try once more in a moment. 💗"
 
