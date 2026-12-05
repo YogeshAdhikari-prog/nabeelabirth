@@ -511,8 +511,8 @@ def choose_chat_sticker(text):
     return str(fallback) if fallback.is_file() else None
 
 
-def render_whatsapp_chat(history):
-    """Render the messages area; the native Streamlit composer sits directly below it."""
+def render_whatsapp_chat(history, thinking=False):
+    """Render chat messages and, while waiting, the thinking GIF as an incoming chat bubble."""
     bubbles = []
     for message in history:
         outgoing = message.get("role") == "user"
@@ -536,6 +536,24 @@ def render_whatsapp_chat(history):
     if not bubbles:
         bubbles.append('<div class="empty">💬<b>Your little corner for conversations.</b><span>Send the first message. I’m listening.</span></div>')
 
+    if thinking:
+        gif = ROOT / "assets" / "sticker" / "Thinking of a Good Reply.gif"
+        if gif.is_file():
+            gif_data = base64.b64encode(gif.read_bytes()).decode("utf-8")
+            bubbles.append(
+                '<div class="message-row incoming"><div class="bubble incoming">'
+                '<div class="sender">Yogesh\'s AI</div>'
+                '<div style="color:#9a8a8d;font-size:12px;margin-bottom:5px">Thinking of a good reply…</div>'
+                f'<img class="chat-sticker thinking-gif" src="data:image/gif;base64,{gif_data}" alt="Thinking">'
+                '</div></div>'
+            )
+        else:
+            bubbles.append(
+                '<div class="message-row incoming"><div class="bubble incoming">'
+                '<div class="sender">Yogesh\'s AI</div><div>Typing a reply… 💭</div>'
+                '</div></div>'
+            )
+
     page = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
     *{{box-sizing:border-box}}html,body{{margin:0;padding:0;font-family:Arial,sans-serif;background:#f7f0eb}}
     .shell{{height:440px;display:flex;flex-direction:column;overflow:hidden;background:#f7f0eb}}
@@ -548,7 +566,7 @@ def render_whatsapp_chat(history):
     .bubble{{max-width:min(80%,520px);padding:9px 11px 6px;border-radius:12px;box-shadow:0 1px 2px #00000012;color:#382d31;font-size:14px;line-height:1.48;overflow-wrap:anywhere}}
     .bubble.incoming{{background:white;border-top-left-radius:4px}}.bubble.outgoing{{background:#fce3ed;border-top-right-radius:4px}}
     .sender{{font-size:10px;font-weight:700;color:#a75f7e;margin-bottom:4px}}.meta{{display:flex;justify-content:flex-end;gap:6px;margin-top:4px;color:#9a8a8d;font-size:9px}}
-    .ticks{{color:#4d9caa;font-weight:bold}}.chat-sticker{{display:block;max-width:145px;max-height:145px;object-fit:contain;margin-top:8px;border-radius:9px}}
+    .ticks{{color:#4d9caa;font-weight:bold}}.chat-sticker{{display:block;max-width:145px;max-height:145px;object-fit:contain;margin-top:8px;border-radius:9px}}.thinking-gif{{max-width:135px;max-height:105px;object-fit:contain}}
     .empty{{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#806d73;font-size:13px}}
     @media(max-width:600px){{.shell{{height:410px}}.bubble{{max-width:89%;font-size:13px}}.body{{padding:12px 8px}}}}
     </style></head><body><div class="shell"><div class="top"><div class="avatar">💗</div><div class="identity"><strong>Yogesh's chat corner</strong><small>AI-powered · replies in Yogesh's vibe</small></div></div><div class="body" id="chat"><div class="day">TODAY</div>{''.join(bubbles)}</div></div><script>const c=document.getElementById('chat');c.scrollTop=c.scrollHeight;</script></body></html>"""
@@ -581,20 +599,16 @@ def show_chatbot():
         }]
 
     with st.container(border=True):
-        render_whatsapp_chat(st.session_state.nabu_chat_history)
+        chat_display = st.empty()
+        with chat_display.container():
+            render_whatsapp_chat(st.session_state.nabu_chat_history)
         prompt=st.chat_input("Message Yogesh…")
         if prompt:
             st.session_state.nabu_chat_history.append({
                 "role":"user","content":prompt,"time":datetime.now().strftime("%I:%M %p")
             })
-            thinking_area=st.empty()
-            gif=ROOT/"assets"/"sticker"/"Thinking of a Good Reply.gif"
-            if gif.is_file():
-                gif_data=base64.b64encode(gif.read_bytes()).decode("utf-8")
-                with thinking_area.container():
-                    components.html(f'<div style="padding:7px 10px;background:#fff;border-radius:12px;width:max-content"><img src="data:image/gif;base64,{gif_data}" style="width:135px;max-width:55%;height:auto;display:block"></div>',height=130,scrolling=False)
-            else:
-                thinking_area.caption("Typing a reply… 💭")
+            with chat_display.container():
+                render_whatsapp_chat(st.session_state.nabu_chat_history, thinking=True)
 
             try:
                 system_prompt = """
@@ -620,7 +634,6 @@ in a style inspired by Yogesh, not Yogesh himself.
                 print("GEMINI ERROR:",repr(error))
                 answer="Oops, my reply got stuck for a moment. Try sending that again? 💗"
 
-            thinking_area.empty()
             sticker=choose_chat_sticker(prompt+" "+answer)
             st.session_state.nabu_chat_history.append({
                 "role":"assistant","content":answer,
