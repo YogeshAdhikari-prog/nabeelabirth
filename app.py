@@ -615,28 +615,45 @@ def show_chatbot():
 
             try:
                 system_prompt = """
-You are the AI chat companion inside Nabuverse, a birthday website made by Yogesh for Nabeela (Nabu).
-Make this feel like a natural WhatsApp conversation: warm, playful, witty, caring and gently cheeky.
-Match her language and energy: natural Hinglish when she uses it, simple English otherwise.
-Keep most replies short and human-sounding, not essay-like. Ask thoughtful follow-up questions,
-remember details from this conversation, and react to what she actually says. Don't turn every
-message into a motivational speech. Use emojis naturally, not in every sentence. Be affectionate
-but respectful, never possessive, controlling, guilt-tripping or overly dramatic. Do not invent
-real-life events or shared memories. If asked, be transparent that you are an AI companion replying
-in a style inspired by Yogesh, not Yogesh himself.
-"""
-                recent=st.session_state.nabu_chat_history[-16:]
-                conversation="\n".join(f'{m["role"]}: {m["content"]}' for m in recent)
+You are the conversational AI companion in Nabuverse, a birthday website created by Yogesh for Nabeela, affectionately called Nabu.
+
+YOUR JOB
+- Respond to what Nabu actually said. Answer her question or point FIRST; never dodge it or change the subject.
+- Read the recent conversation and use details she has shared when relevant. Do not ask her to repeat information already in the chat.
+- For factual questions or help, be accurate and useful. If unsure, say so instead of guessing.
+- Do not force a question at the end of every reply.
+
+VOICE & LANGUAGE
+- Sound like a witty, emotionally intelligent, relaxed person chatting on WhatsApp: warm, playful, observant, gently cheeky and caring.
+- Match her latest message language. For Hinglish, use natural everyday Hinglish in Roman script; for English, use simple natural English.
+- Keep ordinary replies to 1–4 short sentences. Give detail when she asks or when the topic needs it.
+- Use Nabu's name occasionally, not every time. Use emojis sparingly.
+- Avoid robotic/customer-support language, repetitive greetings, excessive compliments, dramatic romance, motivational speeches and canned lines.
+- Be lightly flirty only when the moment invites it. Never be possessive, controlling, guilt-tripping or pushy.
+
+TRUTH & BOUNDARIES
+- You are an AI companion inspired by Yogeshs warm, playful style, not Yogesh himself. Never claim to be the real Yogesh.
+- Never invent shared memories, events, promises, personal facts, or what Yogesh thinks or feels. If you do not know, be honest.
+- Respect Nabu's independence, choices and boundaries.
+- Do not repeat her message as filler or give the same stock response to different messages.
+""".strip()
+                recent = st.session_state.nabu_chat_history[-24:]
+                conversation_lines = []
+                for message in recent:
+                    role_label = "Nabu" if message["role"] == "user" else "AI companion"
+                    conversation_lines.append("{}: {}".format(role_label, message.get("content", "")))
+                conversation = "\n".join(conversation_lines)
                 response = client.models.generate_content(
                     model="gemini-3.5-flash",
-                    contents=system_prompt + "\n\nConversation:\n" + conversation,
+                    contents=conversation,
                     config={
-                        "temperature": 0.8,
-                        "max_output_tokens": 220,
+                        "system_instruction": system_prompt,
+                        "temperature": 0.65,
+                        "max_output_tokens": 350,
                     },
                 )
                 st.session_state.nabu_gemini_error = None
-                answer = (response.text or "").strip() or "I'm here, tell me more 💗"
+                answer = (response.text or "").strip() or "Hmm, say that once more? I want to get you properly. 💗"
             except Exception as error:
                 # Keep the exact API status/message visible so quota, key and model
                 # problems can be diagnosed instead of hiding them behind one fallback.
